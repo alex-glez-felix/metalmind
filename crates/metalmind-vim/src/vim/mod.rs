@@ -17,6 +17,7 @@ mod scroll;
 mod search;
 mod substitute;
 mod table;
+mod toggle_case;
 mod visual;
 
 use std::collections::HashSet;

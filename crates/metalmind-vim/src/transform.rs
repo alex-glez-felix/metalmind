@@ -76,7 +76,11 @@ impl Transform {
     }
 
     /// Solo los rangos donde el texto cambia de verdad.
-    fn edits(self, buffer: &Buffer, ranges: Vec<Range<ByteOffset>>) -> Result<Vec<Edit>, VimError> {
+    pub(crate) fn edits(
+        self,
+        buffer: &Buffer,
+        ranges: Vec<Range<ByteOffset>>,
+    ) -> Result<Vec<Edit>, VimError> {
         let mut edits = Vec::with_capacity(ranges.len());
         for range in ranges {
             let old = buffer.text_in(range.clone())?;
@@ -89,7 +93,9 @@ impl Transform {
     }
 }
 
-fn cursor_on(buffer: &Buffer, (line, column): (usize, usize)) -> Selection {
+/// El cursor en `line` y `column`, en caracteres: sobrevive a un cambio de
+/// mayúsculas, que puede cambiar los bytes pero no los caracteres.
+pub(crate) fn cursor_on(buffer: &Buffer, (line, column): (usize, usize)) -> Selection {
     Selection::cursor(clamp_normal(buffer, buffer.offset_at_column(line, column)))
 }
 
