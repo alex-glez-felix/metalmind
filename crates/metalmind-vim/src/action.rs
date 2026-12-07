@@ -90,6 +90,9 @@ pub enum Action {
     /// pero sin repetir lo escrito con el count del insert.
     Interrupt,
     DeleteRight,
+    /// `~`: cambia mayúsculas por minúsculas en tantos caracteres como el
+    /// count, sin pasar del fin de línea, y deja el cursor tras ellos.
+    ToggleCaseRight,
     Paste(PasteSide),
     /// `.`: repite el último cambio.
     RepeatChange,
@@ -294,6 +297,7 @@ impl Action {
         Self::NormalMode,
         Self::Interrupt,
         Self::DeleteRight,
+        Self::ToggleCaseRight,
         Self::Paste(PasteSide::After),
         Self::Paste(PasteSide::Before),
         Self::RepeatChange,
@@ -367,6 +371,7 @@ impl Action {
             Self::NormalMode => "vim::normal_mode",
             Self::Interrupt => "vim::interrupt",
             Self::DeleteRight => "vim::delete_right",
+            Self::ToggleCaseRight => "vim::toggle_case_right",
             Self::Paste(PasteSide::After) => "vim::paste_after",
             Self::Paste(PasteSide::Before) => "vim::paste_before",
             Self::RepeatChange => "vim::repeat_change",

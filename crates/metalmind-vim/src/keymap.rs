@@ -293,6 +293,7 @@ const VIM: &[(Context, &[Key], Action)] = {
         (Normal, &[ch('<')], operator(Operator::Outdent)),
         (Normal, &[ch('"')], Action::SelectRegister),
         (Normal, &[ch('x')], Action::DeleteRight),
+        (Normal, &[ch('~')], Action::ToggleCaseRight),
         (Normal, &[ch('p')], Action::Paste(PasteSide::After)),
         (Normal, &[ch('P')], Action::Paste(PasteSide::Before)),
         (Normal, &[ch('.')], Action::RepeatChange),

@@ -51,6 +51,7 @@ impl Vim {
             Change::Block(change, size) => {
                 self.repeat_block(change, size, t)?;
             }
+            Change::ToggleCaseRight => self.toggle_case_right(t)?,
             Change::ToggleCheckbox => self.toggle_checkbox(t)?,
             Change::FormatTable => self.format_table(t)?,
         }

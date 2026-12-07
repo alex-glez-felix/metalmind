@@ -215,6 +215,22 @@ use rstest_reuse::{self, apply, template};
 #[case("|", "x", "|")]
 #[case("a|b\n\ncd", "jx", "ab\n|\ncd")]
 #[case("a|ño", "x", "a|o")]
+// ~
+#[case("|abc", "~", "A|bc")]
+#[case("|aBc", "3~", "Ab|C")]
+#[case("a|bc", "9~", "aB|C")]
+#[case("ab|c", "~", "ab|C")]
+#[case("|", "~", "|")]
+#[case("|1a", "~", "1|a")]
+#[case("|ñandú", "2~", "ÑA|ndú")]
+#[case("|ıa", "~", "I|a")]
+#[case("a|b\ncd", "5~", "a|B\ncd")]
+#[case("a|bc", "2~u", "a|bc")]
+#[case("|abcdef", "2~l.", "ABcDE|f")]
+#[case("|abcdef", "~3.", "ABCD|ef")]
+#[case("|abcdefgh", "2~.", "ABCD|efgh")]
+#[case("|ab", "yl~p", "Ab|a")]
+#[case("|ab", "d~x", "|b")]
 // c
 #[case("hel|lo world", "cwX<Esc>", "hel|X world")]
 #[case("|foo  bar", "cwX", "X|  bar")]
@@ -959,6 +975,10 @@ fn nvim_oracle(#[case] before: &str, #[case] keys: &str, #[case] after: &str) {
 #[case("foo |qux foo |qux", "d2aw", "foo |qu|x")]
 #[case("x|yzw|a", "dfa", "|x")]
 #[case("|\n|ab", "xp", "|\na\n|b\na")]
+#[case("|ab |cd", "~", "A|b C|d")]
+#[case("|a|bc", "2~", "AB|C")]
+#[case("|a|bc", "~", "A|B|c")]
+#[case("|ab\n|", "~", "A|b\n|")]
 fn multiple_cursors(#[case] before: &str, #[case] keys: &str, #[case] after: &str) {
     assert_eq!(support::run_engine(before, keys).text, after);
 }
