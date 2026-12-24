@@ -19,7 +19,6 @@ mod mark_hover;
 mod markdown;
 mod mouse;
 mod path_header;
-mod replaced;
 mod rows;
 mod screen;
 mod scroll;

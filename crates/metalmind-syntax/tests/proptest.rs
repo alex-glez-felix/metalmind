@@ -1,6 +1,8 @@
 use std::ops::Range;
 
-use metalmind_syntax::{Link, Problem, Subpath, scan};
+use metalmind_syntax::{
+    Advances, DisplayLine, Lines, Link, Problem, ScreenLine, Show, Styles, Subpath, TextLines, scan,
+};
 use proptest::prelude::*;
 
 /// Trozos que arman sintaxis de Metalmind a medias: la idea es dar con los
@@ -194,6 +196,47 @@ proptest! {
         prop_assert_eq!(keys, ["title", "otro"]);
         prop_assert!(left.tags.is_empty());
         prop_assert!(rest.contains("title: x") && rest.contains("otro: 1"));
+    }
+
+    /// Partida donde sea y mida lo que mida cada fórmula (o no componga), los
+    /// tramos cubren la línea en orden, sin huecos ni solapes, y sin nada que
+    /// reemplazar hay un solo texto.
+    #[test]
+    fn display_segments_cover_the_line(
+        text in note(),
+        breaks in prop::collection::vec(any::<prop::sample::Index>(), 0..4),
+        widths in prop::collection::vec(prop::option::of(1.0_f32..200.0), 1..4),
+    ) {
+        let lines = TextLines::new(&text);
+        let mut styles = Styles::new(lines.line_count());
+        styles.ensure(usize::MAX, &lines);
+        for line in 0..lines.line_count() {
+            let source = lines.line(line);
+            let style = styles.line(line).unwrap();
+            let starts: Vec<usize> = source.char_indices().map(|(at, _)| at).skip(1).collect();
+            let mut breaks: Vec<usize> = breaks
+                .iter()
+                .filter(|_| !starts.is_empty())
+                .map(|index| *index.get(&starts))
+                .collect();
+            breaks.sort_unstable();
+            let screen = ScreenLine::with_breaks(Advances::monospace(&source, 1.0), breaks);
+            let width = |index: usize| widths[index % widths.len()];
+            let display = DisplayLine::composed(source.len(), style, Some(&screen), 100.0, width);
+            let segments = display.segments();
+            let mut at = 0;
+            for segment in segments {
+                prop_assert_eq!(segment.source.start, at, "{:?} en {:?}", segments, source);
+                prop_assert!(!segment.source.is_empty() || source.is_empty());
+                at = segment.source.end;
+            }
+            prop_assert_eq!(at, source.len(), "{:?} en {:?}", segments, source);
+            if style.math.is_empty() {
+                prop_assert_eq!(&display, &DisplayLine::source(source.len()));
+            }
+            let texts = segments.windows(2).filter(|pair| pair.iter().all(|s| s.show == Show::Text));
+            prop_assert_eq!(texts.count(), 0, "dos textos seguidos: {:?}", segments);
+        }
     }
 
     #[test]

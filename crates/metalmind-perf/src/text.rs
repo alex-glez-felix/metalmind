@@ -97,6 +97,24 @@ pub fn note(lines: usize) -> String {
     out.text
 }
 
+/// Una nota de `lines` líneas más densa en marcado que cualquier nota real:
+/// cada una con énfasis, código, links y su marcador de heading, cita, lista
+/// o tarea.
+#[must_use]
+pub fn markup_note(lines: usize) -> String {
+    const OPENINGS: [&str; 6] = ["- [ ] ", "- ", "> ", "1. ", "- [x] ", "## "];
+    let mut out = Lines::new(lines);
+    for index in 0..lines {
+        let opening = OPENINGS[index % OPENINGS.len()];
+        out.push(&format!(
+            "{opening}**negrita {index}** y *énfasis* con [[{WORD}-{index}|alias]], ==marca==, \
+             ~~tachado~~, `código`, [otra](carpeta/{WORD}-{index}.md) y \
+             [fuera](https://example.com/{index})"
+        ));
+    }
+    out.text
+}
+
 /// Texto que deja de crecer al llegar a `limit` líneas.
 struct Lines {
     text: String,
@@ -223,6 +241,12 @@ mod tests {
         for lines in [0, 1, 3, 4, 5, 41, 140, 5_000] {
             assert_eq!(note(lines).lines().count(), lines, "{lines}");
         }
+    }
+
+    #[test]
+    fn markup_note_has_exactly_the_requested_lines() {
+        assert_eq!(markup_note(0), "");
+        assert_eq!(markup_note(60).lines().count(), 60);
     }
 
     #[test]

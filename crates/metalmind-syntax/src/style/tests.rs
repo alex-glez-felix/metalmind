@@ -68,6 +68,66 @@ fn every_kind_of_syntax() {
     insta::assert_snapshot!(render(NOTE));
 }
 
+/// Los tramos ocultables de una línea y qué hace cada uno.
+fn concealed(text: &str) -> Vec<(&str, Conceal)> {
+    let style = styled(text).remove(0);
+    let spans = style.spans.into_iter();
+    spans
+        .filter_map(|span| Some((&text[span.range], span.conceal?)))
+        .collect()
+}
+
+#[rstest::rstest]
+#[case::enfasis("**a** `b`", &[("**", Conceal::Hide), ("**", Conceal::Hide), ("`", Conceal::Hide), ("`", Conceal::Hide)])]
+#[case::wikilink("[[a]]", &[("[[", Conceal::Link(0)), ("]]", Conceal::Link(0))])]
+#[case::alias("[[a#b|c]]", &[("[[a#b|", Conceal::Link(0)), ("]]", Conceal::Link(0))])]
+#[case::numerados_tambien_los_de_fuera(
+    "[[a]] [b](https://c.d)[e](f.md)",
+    &[
+        ("[[", Conceal::Link(0)),
+        ("]]", Conceal::Link(0)),
+        ("[", Conceal::Link(1)),
+        ("](https://c.d)", Conceal::Link(1)),
+        ("[", Conceal::Link(2)),
+        ("](f.md)", Conceal::Link(2)),
+    ]
+)]
+#[case::un_embed_no_se_numera(
+    "![[a|100]] ![b](c.png) [[d]]",
+    &[
+        ("![[", Conceal::Embed),
+        ("]]", Conceal::Embed),
+        ("![", Conceal::Embed),
+        ("](c.png)", Conceal::Embed),
+        ("[[", Conceal::Link(0)),
+        ("]]", Conceal::Link(0)),
+    ]
+)]
+#[case::link_en_negrita(
+    "**[[a]]**",
+    &[("**", Conceal::Hide), ("[[", Conceal::Link(0)), ("]]", Conceal::Link(0)), ("**", Conceal::Hide)]
+)]
+fn each_marker_says_what_it_belongs_to(#[case] text: &str, #[case] expected: &[(&str, Conceal)]) {
+    assert_eq!(concealed(text), expected);
+}
+
+#[test]
+fn links_are_numbered_from_zero_on_each_line() {
+    let numbers: Vec<Vec<usize>> = styled("[[a]] [[b]]\n[[c]]")
+        .into_iter()
+        .map(|style| {
+            let conceals = style.spans.into_iter().filter_map(|span| span.conceal);
+            conceals
+                .filter_map(|conceal| match conceal {
+                    Conceal::Link(number) => Some(number),
+                    _ => None,
+                })
+                .collect()
+        })
+        .collect();
+    assert_eq!(numbers, [vec![0, 0, 1, 1], vec![0, 0]]);
+}
+
 const MATH: &str = include_str!("../../tests/fixtures/formulas.md");
 
 #[test]

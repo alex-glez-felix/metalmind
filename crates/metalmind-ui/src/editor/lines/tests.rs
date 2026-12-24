@@ -301,6 +301,7 @@ fn lay_rows(
         text,
         style,
         show_source,
+        screen: Some(shown),
         origin: point(px(0.), px(-20.)),
         height: px(units(measured.height())),
         rows: row_boxes(&measured, Some(shown), text.len()),

@@ -327,6 +327,7 @@ impl Painter<'_> {
     fn pieces(&self, pieces: &Pieces, layers: &mut Layers, links: &mut [Vec<LinkSpot>]) {
         let mut wikilinks = pieces.wikilinks.iter().peekable();
         let mut markdown = pieces.markdown.iter().peekable();
+        let mut numbers = LinkNumbers::default();
         // En orden, para que los links de cada línea vayan como en el texto.
         loop {
             let wiki_first = match (wikilinks.peek(), markdown.peek()) {
@@ -338,10 +339,13 @@ impl Painter<'_> {
             if wiki_first {
                 if let Some(link) = wikilinks.next() {
                     let index = self.spot(link, links);
-                    paint_wikilink(link, index, layers);
+                    let conceal = self.link_conceal(&link.span, link.embed, &mut numbers);
+                    paint_wikilink(link, index, conceal, layers);
                 }
             } else if let Some(md) = markdown.next() {
-                self.markdown_link(md, layers, links);
+                let embed = self.text.as_bytes()[md.span.start] == b'!';
+                let conceal = self.link_conceal(&md.span, embed, &mut numbers);
+                self.markdown_link(md, conceal, layers, links);
             }
         }
         for tag in &pieces.tags {
@@ -371,21 +375,30 @@ impl Painter<'_> {
     fn markdown_link(
         &self,
         markdown: &MarkdownLink,
+        conceal: Conceal,
         layers: &mut Layers,
         links: &mut [Vec<LinkSpot>],
     ) {
-        hide(markdown.span.start..markdown.label.start, layers);
-        hide(markdown.label.end..markdown.span.end, layers);
-        let embed = self.text.as_bytes()[markdown.span.start] == b'!';
-        let role = match (&markdown.link, embed) {
-            (_, true) => Role::Embed,
-            (Some(_), false) => Role::Link,
-            (None, false) => Role::Url,
+        markup(markdown.span.start..markdown.label.start, conceal, layers);
+        markup(markdown.label.end..markdown.span.end, conceal, layers);
+        let role = match (&markdown.link, conceal) {
+            (_, Conceal::Embed) => Role::Embed,
+            (Some(_), _) => Role::Link,
+            (None, _) => Role::Url,
         };
         layers.push(markdown.label.clone(), Layer::Role(role));
         if let Some(link) = &markdown.link {
             let index = self.spot(link, links);
             layers.push(link.span.clone(), Layer::Link(index));
+        }
+    }
+
+    /// Qué hace el live preview con los delimitadores del link de `span`.
+    fn link_conceal(&self, span: &Range<usize>, embed: bool, numbers: &mut LinkNumbers) -> Conceal {
+        if embed {
+            Conceal::Embed
+        } else {
+            Conceal::Link(numbers.next(self.line_of(span.start)))
         }
     }
 
@@ -438,9 +451,31 @@ impl Painter<'_> {
     }
 }
 
+/// Numera los links de cada línea, que llegan en el orden del texto.
+#[derive(Default)]
+struct LinkNumbers {
+    line: usize,
+    next: usize,
+}
+
+impl LinkNumbers {
+    fn next(&mut self, line: usize) -> usize {
+        if line != self.line {
+            *self = Self { line, next: 0 };
+        }
+        let number = self.next;
+        self.next += 1;
+        number
+    }
+}
+
 fn hide(range: Range<usize>, layers: &mut Layers) {
+    markup(range, Conceal::Hide, layers);
+}
+
+fn markup(range: Range<usize>, conceal: Conceal, layers: &mut Layers) {
     layers.push(range.clone(), Layer::Role(Role::Markup));
-    layers.push(range, Layer::Conceal(Conceal::Hide));
+    layers.push(range, Layer::Conceal(conceal));
 }
 
 /// Los `#` y el espacio de delante se ocultan, igual que los `#` de cierre.
@@ -457,14 +492,14 @@ fn paint_heading(heading: &Heading, layers: &mut Layers) {
 
 /// `[[` y `]]` se ocultan, y con alias también el destino: se ve el alias.
 /// En un embed lo de tras la `|` es el tamaño, así que se ve todo.
-fn paint_wikilink(link: &Link, index: usize, layers: &mut Layers) {
+fn paint_wikilink(link: &Link, index: usize, conceal: Conceal, layers: &mut Layers) {
     let open_end = link.span.start + 2 + usize::from(link.embed);
     let close_start = link.span.end - 2;
-    hide(link.span.start..open_end, layers);
-    hide(close_start..link.span.end, layers);
+    markup(link.span.start..open_end, conceal, layers);
+    markup(close_start..link.span.end, conceal, layers);
     let visible = match &link.alias {
         Some(alias) if !link.embed => {
-            hide(open_end..alias.start, layers);
+            markup(open_end..alias.start, conceal, layers);
             alias.clone()
         }
         _ => open_end..close_start,
