@@ -101,8 +101,7 @@ impl OutgoingOutline {
         self.rows = self
             .note
             .as_ref()
-            .map(|note| rows(self.index.outgoing(note)))
-            .unwrap_or_default();
+            .map_or_default(|note| rows(self.index.outgoing(note)));
         self.selected_row = self
             .selected
             .as_ref()

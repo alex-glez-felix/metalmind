@@ -246,16 +246,12 @@ fn row_view(
     cx: &mut Context<NoteListView>,
 ) -> AnyElement {
     let title = card.title.to_owned();
-    let date = card
-        .modified
-        .map(|modified| when(modified, now))
-        .unwrap_or_default();
+    let date = card.modified.map_or_default(|modified| when(modified, now));
     let excerpt = card.excerpt.to_owned();
     let folder = note
         .parent()
         .filter(|parent| !parent.is_root())
-        .map(|parent| format!("{parent}/"))
-        .unwrap_or_default();
+        .map_or_default(|parent| format!("{parent}/"));
     let small_line = theme.ui_small_font_size * theme.text.ui_sm.line_height;
     let excerpt_lines = f32::from(theme.layout.list_excerpt_lines);
     // GPUI da un solo color de borde por elemento: el separador va en la

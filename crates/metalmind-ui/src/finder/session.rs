@@ -84,7 +84,7 @@ impl Prepared {
         paths: Option<&Paths>,
     ) -> Result<Self, SessionError> {
         let file = paths.map(|paths| paths.vault_state(vault.root()).join(RECENTS_FILE));
-        let recents = file.as_deref().map(read_recents).unwrap_or_default();
+        let recents = file.as_deref().map_or_default(read_recents);
         let writer = file
             .map(RecentsWriter::spawn)
             .transpose()

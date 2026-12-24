@@ -71,8 +71,7 @@ impl CommandCompletions {
             TypedCommand::Empty { history } => history.get(row).cloned().unwrap_or_default(),
             TypedCommand::Name { names, .. } => names
                 .get(row)
-                .map(metalmind_vim::CommandName::completion)
-                .unwrap_or_default(),
+                .map_or_default(metalmind_vim::CommandName::completion),
         }
     }
 }
