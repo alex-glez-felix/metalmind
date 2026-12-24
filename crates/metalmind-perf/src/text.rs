@@ -99,13 +99,17 @@ pub fn note(lines: usize) -> String {
 
 /// Una nota de `lines` líneas más densa en marcado que cualquier nota real:
 /// cada una con énfasis, código, links y su marcador de heading, cita, lista
-/// o tarea.
+/// o tarea. Una en blanco tras cada seis: en un solo párrafo, el primer frame
+/// mediría el estilo de la nota entera y no el de la ventana.
 #[must_use]
 pub fn markup_note(lines: usize) -> String {
     const OPENINGS: [&str; 6] = ["- [ ] ", "- ", "> ", "1. ", "- [x] ", "## "];
     let mut out = Lines::new(lines);
     for index in 0..lines {
-        let opening = OPENINGS[index % OPENINGS.len()];
+        let Some(opening) = OPENINGS.get(index % (OPENINGS.len() + 1)) else {
+            out.push("");
+            continue;
+        };
         out.push(&format!(
             "{opening}**negrita {index}** y *énfasis* con [[{WORD}-{index}|alias]], ==marca==, \
              ~~tachado~~, `código`, [otra](carpeta/{WORD}-{index}.md) y \
