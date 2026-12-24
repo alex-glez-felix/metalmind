@@ -97,7 +97,7 @@ impl Translator {
                 self.open_group("(?:");
             }
             '%' => {
-                let next = self.peek(0).map(String::from).unwrap_or_default();
+                let next = self.peek(0).map_or_default(String::from);
                 return Err(unsupported(&format!("\\%{next}")));
             }
             ')' => self.atom(")"),

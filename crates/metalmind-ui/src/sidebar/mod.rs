@@ -243,8 +243,7 @@ impl Sidebar {
         let session = self.session.read(cx);
         let scope = session
             .focus()
-            .map(|focus| focus.scope().clone())
-            .unwrap_or_default();
+            .map_or_default(|focus| focus.scope().clone());
         self.panel.set_focus(scope, session.in_scope());
     }
 

@@ -158,8 +158,7 @@ impl<T: AsRef<str>> PickerState<T> {
     pub fn warnings(&self) -> Vec<std::ops::Range<usize>> {
         self.narrowing
             .as_ref()
-            .map(|narrowing| narrowing.warnings(self.line.text()))
-            .unwrap_or_default()
+            .map_or_default(|narrowing| narrowing.warnings(self.line.text()))
     }
 
     fn typed(&self) -> Typed<T> {

@@ -121,8 +121,7 @@ impl WorkspaceView {
         let session = self.session.read(cx);
         session
             .focus()
-            .map(|focus| focus.new_note(&session.snapshot().tags))
-            .unwrap_or_default()
+            .map_or_default(|focus| focus.new_note(&session.snapshot().tags))
     }
 
     /// `a` en el panel lateral: lo que salga mal se dice en el panel, donde

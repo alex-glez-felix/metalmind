@@ -84,9 +84,7 @@ impl TagIndex {
 
     /// Quita `path` y devuelve las claves que tocó.
     pub(crate) fn remove(&mut self, path: &VaultPath) -> BTreeSet<TagKey> {
-        self.take(path)
-            .map(|(_, touched)| touched)
-            .unwrap_or_default()
+        self.take(path).map_or_default(|(_, touched)| touched)
     }
 
     /// Quita `path` y devuelve lo que tenía y las claves que tocó.
