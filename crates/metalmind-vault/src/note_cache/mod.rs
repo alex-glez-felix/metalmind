@@ -102,7 +102,7 @@ pub(crate) fn open_notes(
     stamp_of: &(impl Fn(&VaultPath) -> Option<Stamp> + Sync),
     read: &impl ReadNote,
 ) -> OpenedNotes {
-    let mut cached = file.map(format::load).unwrap_or_default();
+    let mut cached = file.map_or_default(format::load);
     let notes: Vec<_> = notes
         .into_iter()
         .map(|path| {

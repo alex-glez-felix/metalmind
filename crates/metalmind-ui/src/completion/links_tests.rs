@@ -32,9 +32,7 @@ fn open(typed: &str) -> Option<LinkCompletions> {
 }
 
 fn shown(typed: &str) -> Vec<String> {
-    open(typed)
-        .map(|list| list.rows().map(|path| path.as_str().to_owned()).collect())
-        .unwrap_or_default()
+    open(typed).map_or_default(|list| list.rows().map(|path| path.as_str().to_owned()).collect())
 }
 
 /// Con nada escrito, todas en el orden del finder, sin la nota de donde

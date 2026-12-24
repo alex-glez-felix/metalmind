@@ -287,8 +287,7 @@ impl Editor {
     /// El texto del panel como está ahora, guardado o no.
     fn written(&self, cx: &App) -> String {
         self.view(cx)
-            .map(|view| view.buffer().to_string())
-            .unwrap_or_default()
+            .map_or_default(|view| view.buffer().to_string())
     }
 
     /// Escribe lo elegido y cierra la lista: lo que queda escrito ya es el

@@ -126,8 +126,7 @@ fn tags_frontmatter() -> impl Strategy<Value = (Vec<String>, String)> {
 fn tag_names(text: &str) -> Vec<String> {
     scan(text)
         .frontmatter
-        .map(|frontmatter| frontmatter.tags.into_iter().map(|tag| tag.text).collect())
-        .unwrap_or_default()
+        .map_or_default(|frontmatter| frontmatter.tags.into_iter().map(|tag| tag.text).collect())
 }
 
 proptest! {
@@ -137,7 +136,7 @@ proptest! {
     fn frontmatter_values_can_be_rewritten_and_removed((names, text) in tags_frontmatter()) {
         let scan = scan(&text);
         prop_assert_eq!(&scan.problems, &[]);
-        let tags = scan.frontmatter.map(|frontmatter| frontmatter.tags).unwrap_or_default();
+        let tags = scan.frontmatter.map_or_default(|frontmatter| frontmatter.tags);
         prop_assert_eq!(tag_names(&text), names.clone());
         for (which, tag) in tags.iter().enumerate() {
             if let Some(literal) = &tag.literal {
@@ -158,7 +157,7 @@ proptest! {
         (names, text) in tags_frontmatter(),
         removed in prop::collection::vec(any::<bool>(), 6),
     ) {
-        let tags = scan(&text).frontmatter.map(|frontmatter| frontmatter.tags).unwrap_or_default();
+        let tags = scan(&text).frontmatter.map_or_default(|frontmatter| frontmatter.tags);
         let mut prefix = true;
         let mut ranges = Vec::new();
         let mut expected = Vec::new();

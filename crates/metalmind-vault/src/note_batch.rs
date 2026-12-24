@@ -53,8 +53,7 @@ impl<'r> NoteBatch<'r> {
             let text = read(path);
             let scan = text
                 .as_deref()
-                .map(|text| NoteScan::of(path, text))
-                .unwrap_or_default();
+                .map_or_default(|text| NoteScan::of(path, text));
             BatchNote { text, scan }
         })
     }
