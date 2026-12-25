@@ -97,8 +97,14 @@ fn with_new_frontmatter(text: &str, tags: &[&str]) -> String {
     format!("{bom}---{newline}tags: {tags}{newline}---{newline}{body}")
 }
 
+/// `\r\n` solo si todos los saltos de `text` lo son, como el `fileformat` de vim.
 fn newline_of(text: &str) -> &'static str {
-    if text.contains("\r\n") { "\r\n" } else { "\n" }
+    let breaks = text.matches('\n').count();
+    if breaks > 0 && text.matches("\r\n").count() == breaks {
+        "\r\n"
+    } else {
+        "\n"
+    }
 }
 
 fn with_field_extended(text: &str, frontmatter: &Frontmatter, missing: &[&str]) -> String {
@@ -296,6 +302,11 @@ mod tests {
         "\u{FEFF}uno\r\ndos\r\n",
         &["a"],
         "\u{FEFF}---\r\ntags: [a]\r\n---\r\nuno\r\ndos\r\n"
+    )]
+    #[case::saltos_mezclados_sin_frontmatter(
+        "a\nb\r\n",
+        &["x"],
+        "---\ntags: [x]\n---\na\nb\r\n"
     )]
     #[case::unicode("---\ntags: [ñandú]\n---\n", &["über"], "---\ntags: [ñandú, über]\n---\n")]
     #[case::nested_key_is_not_tags(
