@@ -246,6 +246,17 @@ use rstest_reuse::{self, apply, template};
 #[case("|ab\ncd", "gUU", "|AB\ncd")]
 #[case("|ab\ncd", "2gUU", "|AB\nCD")]
 #[case("a|b", "g~<Esc>x", "|a")]
+// letras cuya mayúscula completa de Unicode son varios caracteres
+#[case("|ßa", "gUl", "|ẞa")]
+#[case("|ßa", "g~l", "|ẞa")]
+#[case("|ẞa", "g~l", "|ßa")]
+#[case("|ẞa", "gul", "|ßa")]
+#[case("|ßa", "vU", "|ẞa")]
+#[case("|ßa", "v~", "|ẞa")]
+#[case("|ẞa", "vu", "|ßa")]
+#[case("|ßᾳŉİǅ", "gUU", "|ẞᾼŉİǄ")]
+#[case("|ẞᾼŉİǅ", "guu", "|ßᾳŉiǅ")]
+#[case("|ßᾼŉİǅ", "g~~", "|ẞᾳŉiǄ")]
 // .
 #[case("|abc def", "yiwwvep0l.", "a|abc")]
 #[case("|abc def ghi", "yiwwvePw.", "abc abc| ")]
