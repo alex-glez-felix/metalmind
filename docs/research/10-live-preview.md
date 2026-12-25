@@ -1,6 +1,6 @@
 # 10 — Live preview: ocultar la sintaxis fuera de la línea del cursor
 
-> **Estado: pendiente de revisión.** Diseño del 2026-11-09 para [#277](https://github.com/alex-glez-felix/metalmind/issues/277) (M4, [03](03-core-architecture.md) §8). No es una decisión hasta que el autor conteste las preguntas del §8: mientras diga "pendiente de revisión", no se implementa nada de aquí. Sin código de producción.
+> **Estado: decidido; listo para implementar.** Diseño del 2026-11-09 para [#277](https://github.com/alex-glez-felix/metalmind/issues/277) (M4, [03](03-core-architecture.md) §8). Alex contestó las seis preguntas del §8 el 2026-12-16, con la opción recomendada en todas; el documento ya las aplica. Lo que sigue es la PR 1 del §5. Sin código de producción.
 > Construye sobre el plan del paso 2 de [03](03-core-architecture.md) §2, [06](06-decisiones-de-fondo.md) §14, las fórmulas ([08](08-matematicas.md), [#219](https://github.com/alex-glez-felix/metalmind/issues/219), [#267](https://github.com/alex-glez-felix/metalmind/issues/267), [#268](https://github.com/alex-glez-felix/metalmind/issues/268)) y la revisión de arquitectura del [2026-11-02](../arquitectura/2026-11-02.md) (hallazgo 7). Lo que se comprobó y lo que no está en el §9.
 
 ## TL;DR
@@ -13,7 +13,7 @@
 - **Cuatro PRs**: (1) `DisplayLine` con lo que ya hay, sin cambio visible, y los benchmarks que serán la base; (2) énfasis y headings; (3) links; (4) listas, casillas, citas y reglas.
 - **Se apaga** con `editor.live_preview` y `editor::toggle_live_preview` (paleta), para toda la ventana.
 - **Comprobado en nvim 0.12.6** (spike, §9): con `conceal`, nvim parte las filas por la fuente, deja filas en blanco donde todo quedó oculto, y los movimientos dan el mismo cursor que sin ocultar.
-- **Seis preguntas para el autor** (§8). La que más cambia el resultado es la 1: qué se hace con un tramo oculto que quedó partido entre dos filas.
+- **Las seis preguntas del §8 están decididas**: un tramo ocultable partido entre filas se ve, y un link se oculta entero o nada (1); los bloques `$$` de varias líneas se quedan como hoy (2); M4 tiene dos estados, fuente y live, y "lectura" va en su propio issue (3); `ctrl`+clic sigue un link y el clic pone el cursor (4); `DisplayLine` vive en `metalmind-syntax` (5); la línea del cursor de un panel sin foco sigue en fuente (6).
 
 Dos palabras que se usan abajo: una línea **en fuente** se pinta como hoy, con la sintaxis atenuada; una línea **compuesta** se pinta con lo ocultable oculto o reemplazado.
 
@@ -45,7 +45,7 @@ Hoy lo decide `PaneView::source_lines` (`metalmind-ui/src/workspace/source_lines
 | **Línea de comandos** (`:`, `/`, `?`) | La línea del cursor sigue en fuente | `:s` actúa sobre esa línea y hay que verla. Componerla al abrir `:` y volver a la fuente al cerrarlo movería el texto dos veces por nada. Es lo que hace nvim con `concealcursor` vacío (§9). Tras `:` desde Visual el modo pasa a `Mode::CommandLine` y queda solo la del cursor; vim también quita el resaltado de la selección ahí |
 | **Otro overlay con el foco** (finder, paleta, panel lateral) | No cambia nada | La regla mira la selección y el modo del panel, nunca el foco de GPUI |
 | **Varios paneles sobre el mismo buffer** | Cada panel tiene las suyas, con su cursor | El mismo texto puede verse en fuente en un panel y compuesto en otro. No cuesta nada: el alto y las filas no dependen de esto (§3), así que los dos comparten `Styles`, `Rows` y la forma de cada línea |
-| **Panel sin foco** | Su línea del cursor sigue en fuente | Es lo que hacen hoy las fórmulas y lo que dice 03 §2. nvim hace otra cosa: **pregunta 6** |
+| **Panel sin foco** | Su línea del cursor sigue en fuente | Es lo que hacen hoy las fórmulas y lo que dice 03 §2. nvim la oculta; se decidió no seguirlo para que `ctrl-w w` no mueva texto en dos paneles (§8, pregunta 6) |
 | **Cursor dentro de un bloque cercado** | Las dos cercas se ven | 03 §2. Como las líneas de en medio son código y no tienen nada que ocultar, basta con que `SourceLines` tome el bloque entero, igual que el `$$`. Sigue siendo un rango de líneas seguidas |
 | **Ratón** | Mientras un botón está abajo, el panel pinta con las líneas en fuente que tenía al pulsar | §2, "El ratón" |
 | **`editor.live_preview: false`** | Todas en fuente | §6 |
@@ -53,7 +53,7 @@ Hoy lo decide `PaneView::source_lines` (`metalmind-ui/src/workspace/source_lines
 **Descartado:**
 
 - *Solo la fila del cursor*, o *solo la construcción bajo el cursor* (el link, la negrita). Se mueve menos texto, pero el cursor queda en una línea con partes ocultas: todo lo del §2 dejaría de ser gratis.
-- *Componer la línea del cursor en Normal y mostrar la fuente solo en Insert* (`concealcursor=n` de vim). Es el modo "lectura" de la **pregunta 3**: necesita el cursor sobre texto oculto.
+- *Componer la línea del cursor en Normal y mostrar la fuente solo en Insert* (`concealcursor=n` de vim). Es el modo "lectura", que queda fuera de M4 y va en su propio issue (§8, pregunta 3): necesita el cursor sobre texto oculto.
 - *Esperar un momento antes de mostrar la fuente al llegar a una línea.* Con `j` sostenida evitaría el vaivén de cada línea, pero es una animación, y todo responde al instante (`design.md`).
 
 ## 2. Cómo se mueve vim sobre texto oculto
@@ -125,7 +125,7 @@ uno dos tres [liga]
 
 No pasa con cualquier link: `ScreenLine` parte después de un espacio, y `texto](url)` no tiene espacios, así que una URL que cabe en una fila baja entera a la siguiente y solo deja corta la de arriba. Pasa cuando la palabra que la contiene mide más que una fila, y con el destino de un wikilink con alias que tiene espacios (`[[Nota de nombre largo|alias]]`).
 
-Qué se hace con ese tramo es la **pregunta 1**. Recomiendo seguir a las fórmulas (#219: "una fórmula larga entre texto se sigue viendo como fuente, porque ahí quedarían huecos"): un tramo ocultable que quedó partido entre filas **se ve**, atenuado como hoy. Lo mismo el que, en una línea partida en varias filas, dejaría una fila sin nada visible (los `##` de cierre de un heading solos en la última fila). La regla es para los huecos dentro de una línea partida: una línea de una sola fila que es toda marcador, como la cerca de cierre o un `#` sin título, sí queda vacía, con su alto. El resto del documento supone esa respuesta y dice dónde cambia si es otra.
+Qué se hace con ese tramo lo decidió la pregunta 1 (§8): se sigue a las fórmulas (#219: "una fórmula larga entre texto se sigue viendo como fuente, porque ahí quedarían huecos"). Un tramo ocultable que quedó partido entre filas **se ve**, atenuado como hoy. Lo mismo el que, en una línea partida en varias filas, dejaría una fila sin nada visible (los `##` de cierre de un heading solos en la última fila). La regla es para los huecos dentro de una línea partida: una línea de una sola fila que es toda marcador, como la cerca de cierre o un `#` sin título, sí queda vacía, con su alto. El costo: que un link se oculte depende del ancho del panel.
 
 **Descartado:**
 
@@ -199,7 +199,7 @@ Hoy `Hide` marca por igual los `**`, los `#` de un heading, los `[[ ]]`, el dest
 | Variante | Qué marca | Compuesta |
 |---|---|---|
 | `Hide` | Énfasis, `#` de un heading, backticks del código inline, `\` de un escape, cercas, `$` de una fórmula | Oculto (PR 2) |
-| `Link` | Lo que no es el texto de un link: `[[`, `]]`, `destino\|`, `[`, `](url)` | Oculto (PR 3). Con la respuesta B a la pregunta 1 lleva el número del link en su línea, para que se oculte o se vea entero |
+| `Link` | Lo que no es el texto de un link: `[[`, `]]`, `destino\|`, `[`, `](url)` | Oculto (PR 3). Lleva el número del link en su línea, para que se oculte o se vea entero (pregunta 1) |
 | `Embed` | Los delimitadores de `![[…]]` y `![…](…)` | Se ve, hasta que M5 lo reemplace por la imagen o la nota |
 | `Bullet`, `Checkbox`, `QuoteBar`, `Rule` | Como hoy | Reemplazo (PR 4) |
 | `Math` | Como hoy | Reemplazo (ya) |
@@ -212,7 +212,7 @@ Cada PR prende una variante. La variante existe desde la PR 1 y, hasta su PR, el
 - **La misma abstracción en dos capas**: `Part` desaparece; no queda un `Segment` en la UI. `Piece` no lo repite: son píxeles y formas de GPUI.
 - **Capas que solo pasan argumentos**: `SourceLines` sigue llegando a la vista dentro de lo que ya recibe (hoy `MathFrame::source`, que cambia de nombre porque deja de ser solo de fórmulas).
 - **Errores que podrían dejar de existir**: la regla del ratón (§2) y los reemplazos del ancho de su fuente (§3).
-- **Difícil de describir en una frase** (hallazgo 7 del 2026-11-02): `metalmind-syntax` ya tiene píxeles en `style/`, y el `DisplayLine` suma unas 300 líneas ahí. La revisión pidió volver a mirarlo en este momento: **pregunta 5**. En cualquier caso, el comentario del crate se actualiza en la PR 1.
+- **Difícil de describir en una frase** (hallazgo 7 del 2026-11-02): `metalmind-syntax` ya tiene píxeles en `style/`, y el `DisplayLine` suma unas 300 líneas ahí. La revisión pidió volver a mirarlo en este momento, y se decidió que se queda ahí (§8, pregunta 5): se arma solo con datos de `metalmind-syntax`, y llevarlo a la UI repetiría #267. El comentario del crate se actualiza en la PR 1.
 
 ## 5. Las PRs de implementación
 
@@ -248,13 +248,13 @@ Cada una cumple `CLAUDE.md` (clippy, nextest, red flags en la descripción) y, s
 
 - `Link` se oculta: `[[nota]]` se ve `nota`; `[[nota|alias]]`, `alias`; `[[nota#Sección]]`, `nota#Sección` (solo se oculta, no se reescribe); `[texto](url)`, `texto`. El color del que no resuelve sigue igual.
 - La regla de la pregunta 1 por link entero: se oculta o se ve completo, nunca `texto](https://…` a medias.
-- Con el ratón sobre un link compuesto, un tooltip con su destino y la tecla que lo sigue (`gd`), el mismo `Tooltip` de las marks y las fórmulas, que no se sale del área del editor. Es lo que pide `design.md`: lo que se oculta se puede ver sin teclado, y la acción muestra su tecla.
-- El clic sobre un link, según la **pregunta 4**.
+- Con el ratón sobre un link compuesto, un tooltip con su destino y las teclas que lo siguen (`gd` y `ctrl`+clic), el mismo `Tooltip` de las marks y las fórmulas, que no se sale del área del editor. Es lo que pide `design.md`: lo que se oculta se puede ver sin teclado, y la acción muestra su tecla.
+- `ctrl`+clic sobre un link compuesto lo sigue, como en Zed; el clic solo pone el cursor, como en cualquier otro texto (pregunta 4). `gd` y `enter` siguen como hoy.
 - Los embeds siguen en fuente (M5).
 
-**Hecho cuando:** un link compuesto se ve como su texto; su destino se puede ver con el ratón; un destino más largo que la fila se comporta como decida la pregunta 1; los movimientos sobre links dan lo de nvim.
+**Hecho cuando:** un link compuesto se ve como su texto; su destino se puede ver con el ratón; un link cuyo destino quedó partido entre filas se ve entero, atenuado (pregunta 1); `ctrl`+clic lo sigue y el clic pone el cursor; los movimientos sobre links dan lo de nvim.
 
-**Tests:** la tabla de `DisplayLine` (alias, heading, bloque, URL, con y sin título, destino con espacios, link partido, dos links en una fila); casos del oráculo sobre links (`f]`, `t)`, `ci[`, `*`, `gd` desde una línea que acaba de pasar a fuente); la complejidad de `composed` con miles de links en una línea.
+**Tests:** la tabla de `DisplayLine` (alias, heading, bloque, URL, con y sin título, destino con espacios, link partido, dos links en una fila); casos del oráculo sobre links (`f]`, `t)`, `ci[`, `*`, `gd` desde una línea que acaba de pasar a fuente); la complejidad de `composed` con miles de links en una línea; con una ventana de pruebas, que `ctrl`+clic sobre un link compuesto abre su destino y que el clic solo mueve el cursor.
 
 **Capturas:** URLs más largas que la fila en 1280x720, alias, un link sin resolver, y el tooltip junto a los bordes derecho e inferior.
 
@@ -299,7 +299,7 @@ Con las tres capas de [`performance.md`](../performance.md):
 - Apagado, todas las líneas van en fuente, **también las fórmulas**, como anunció 08 §7 ("las fórmulas lo siguen"): las líneas con fórmulas miden como texto.
 - **Es de la ventana, no de cada panel.** `wrap` sí tiene `:set wrap!` por panel, pero aquí apagar cambia los altos (los de las fórmulas), y `Rows` es de cada documento: dos paneles con la misma nota y distinto modo necesitarían dos juegos de medidas. Por eso no hay `:set conceallevel`.
 
-El roadmap (03 §8) dice "Toggle source/live/lectura". Aquí hay dos estados; el tercero es la **pregunta 3**.
+El roadmap (03 §8) decía "Toggle source/live/lectura". Aquí hay dos estados, y 03 ya lo dice; el tercero, "lectura", va en su propio issue (§8, pregunta 3).
 
 ## 7. Qué reusa #256 (markdown en los nodos de la pizarra)
 
@@ -318,43 +318,43 @@ Hoy el texto de una caja se compone con `shape_text` de GPUI y se parte a su anc
 
 Dos cosas que #256 tiene que decidir por su cuenta: el texto de las cajas va **centrado**, así que una fila más corta se vuelve a centrar al componerse (en el editor se queda a la izquierda); y las cajas son angostas, así que el costo de partir por la fuente (§3) se nota más.
 
-## 8. Preguntas para Alex
+## 8. Preguntas y respuestas
 
-Ninguna está escrita en otro documento. Con cada respuesta se actualiza este documento y el estado del encabezado.
+Las contestó Alex el 2026-12-16: en las seis eligió la opción recomendada. Ninguna estaba escrita en otro documento; las que tocan 03 y 08 se anotan allá con un enlace aquí.
 
 1. **Un tramo ocultable que quedó partido entre dos filas** (una URL más larga que la fila, el destino con espacios de un wikilink con alias). Ver §3.
    - A: Se oculta igual, como vim. Puede quedar una fila en blanco, o varias, en medio de un párrafo.
    - B: Ese tramo se ve, atenuado como hoy, y el link va entero: o se oculta todo o se ve todo. En una línea partida en varias filas, tampoco se oculta lo que dejaría una fila sin nada visible. Es la regla de las fórmulas partidas (#219).
    - C: Volver a partir la línea compuesta, como Obsidian. La nota salta al entrar y salir de esas líneas, y el motor tiene que saber qué línea está en fuente.
-   - **Recomiendo B.** Una URL larga se ve como hoy, que no es peor que ahora, y no aparecen huecos que parecen cortes de párrafo. C rompe "nada brinca" y lo que confirmó #219. El costo de B: que un link se oculte depende del ancho del panel.
+   - **Decidido: B.** Una URL larga se ve como hoy, que no es peor que ahora, y no aparecen huecos que parecen cortes de párrafo. C rompe "nada brinca" y lo que confirmó #219. El costo de B: que un link se oculte depende del ancho del panel.
 
 2. **Las líneas de un bloque `$$` de varias líneas** (08 §7 lo dejó para este paso). Hoy se ve su fuente y la fórmula debajo.
    - A: Dejarlo así. La fórmula ya se ve, y la fuente también.
    - B: Líneas de alto cero cuando el cursor está fuera (`conceal_lines` de nvim). Al entrar al bloque, lo de abajo baja tantas líneas como tenga.
    - C: Un mapa de filas a líneas, como los pliegues.
-   - **Recomiendo A**, y que no entre en M4. B y C rompen la invariante del §3 (0 px en vertical), que es lo que mantiene el scroll igual al del oráculo. Si un día molesta, es su propio issue, junto con los pliegues.
+   - **Decidido: A**, y no entra en M4. B y C rompen la invariante del §3 (0 px en vertical), que es lo que mantiene el scroll igual al del oráculo. Si un día molesta, es su propio issue, junto con los pliegues.
 
 3. **El modo "lectura"** del roadmap (03 §8: "Toggle source/live/lectura"): todo compuesto, también la línea del cursor.
    - A: M4 tiene dos estados, fuente y live. "Lectura" pasa a su propio issue.
    - B: Los tres en M4.
-   - **Recomiendo A.** En "lectura" el cursor está sobre texto oculto, y es justo lo que este diseño evita para que vim dé lo mismo que el oráculo. Hacerlo pide otro diseño: el cursor sobre el mapa, y qué hacen `l` y `x` encima de un marcador que no se ve.
+   - **Decidido: A.** En "lectura" el cursor está sobre texto oculto, y es justo lo que este diseño evita para que vim dé lo mismo que el oráculo. Hacerlo pide otro diseño: el cursor sobre el mapa, y qué hacen `l` y `x` encima de un marcador que no se ve. Falta abrir ese issue.
 
 4. **Un clic sobre un link compuesto.** Hoy un clic solo pone el cursor; `gd` y `enter` siguen el link. 03 §8 dice "links como texto clicable".
    - A: El clic sigue el link, como Obsidian. Para editarlo se llega con el teclado o con un clic en otra parte de la línea.
    - B: `ctrl`+clic lo sigue, como en Zed; el clic pone el cursor, como en cualquier otro texto. El tooltip muestra el destino, `gd` y `ctrl`+clic.
    - C: Como hoy: el clic pone el cursor y solo `gd` o `enter` siguen.
-   - **Recomiendo B.** Un clic que a veces mueve el cursor y a veces cambia de nota sorprende. Con B el ratón puede seguir links sin quitarle al clic lo que hace en todo el texto.
+   - **Decidido: B.** Un clic que a veces mueve el cursor y a veces cambia de nota sorprende. Con B el ratón puede seguir links sin quitarle al clic lo que hace en todo el texto.
 
 5. **Dónde vive el `DisplayLine`** (hallazgo 7 del 2026-11-02: `style/` ya tiene píxeles, y había que volver a mirarlo al llegar aquí).
    - A: En `metalmind-syntax`, `style/display.rs`, junto a `ScreenLine` y `LineRows`.
    - B: Un crate nuevo `metalmind-layout` con `Advances`, `ScreenLine`, `Rows`, `LineRows` y `DisplayLine`. Cambia 03 §6.
    - C: En `metalmind-ui`, como `replaced.rs` hoy.
-   - **Recomiendo A.** Se arma solo con datos de `metalmind-syntax` (estilo y filas), y C repetiría lo de #267. B es un cambio de nombres que se puede hacer cuando haya una razón: `metalmind-vim` necesita `Rows` y `ScreenLine`, así que dependería del crate nuevo igual, y la guarda del §2 haría falta de todos modos.
+   - **Decidido: A.** Se arma solo con datos de `metalmind-syntax` (estilo y filas), y C repetiría lo de #267. B es un cambio de nombres que se puede hacer cuando haya una razón: `metalmind-vim` necesita `Rows` y `ScreenLine`, así que dependería del crate nuevo igual, y la guarda del §2 haría falta de todos modos.
 
 6. **La línea del cursor de un panel sin foco.**
    - A: Sigue en fuente, como hoy con las fórmulas y como dice 03 §2.
    - B: Compuesta: solo el panel con el foco muestra fuente. Es lo que hace nvim (§9). Con la misma nota en dos paneles, el otro queda como una vista compuesta completa.
-   - **Recomiendo A.** Con B, cada `ctrl-w w` mueve el texto de dos líneas. La ventaja de B es real (un split de la misma nota sirve de vista de lectura, sin una línea suelta en fuente). El cambio es chico en cualquier dirección: una condición en `source_lines`.
+   - **Decidido: A.** Con B, cada `ctrl-w w` mueve el texto de dos líneas. La ventaja de B es real (un split de la misma nota sirve de vista de lectura, sin una línea suelta en fuente). El cambio es chico en cualquier dirección: una condición en `source_lines`.
 
 ## 9. Qué se comprobó y qué no
 
@@ -365,7 +365,7 @@ Ninguna está escrita en otro documento. Con cada respuesta se actualiza este do
 - **Los movimientos dan el mismo cursor** con `conceallevel` 0 y 2 en 15 secuencias (`l`, `w`, `e`, `b`, `f]`, `t)`, `$`, `7|`, `j` con columna deseada, `gj`, `gk`, `/`, `n` y Visual con `y`).
 - **En Visual, todas las líneas de la selección muestran la fuente.**
 - **En la línea de comandos, la línea del cursor sigue en fuente.**
-- **En una ventana que no es la actual, la línea de su cursor va oculta.** Aquí el código de hoy hace otra cosa (pregunta 6).
+- **En una ventana que no es la actual, la línea de su cursor va oculta.** Aquí el código de hoy hace otra cosa, y se queda así (pregunta 6).
 
 Y leyendo el código de `main` en `b4a5fae`: lo que este documento dice de `SourceLines`, `parts`, `Line::shows_image`, `LaidRow`, `ScreenLine`, `Rows`, las marcas del scanner, el ratón y `board/label.rs`.
 

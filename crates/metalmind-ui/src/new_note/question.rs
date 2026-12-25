@@ -138,8 +138,7 @@ impl PickerDelegate for NameQuestion {
     fn row(&mut self, _: usize) -> PickerRow {
         let path = self
             .answer()
-            .map(|note| note.path.as_str().to_owned())
-            .unwrap_or_default();
+            .map_or_default(|note| note.path.as_str().to_owned());
         PickerRow {
             text: path,
             highlights: Vec::new(),

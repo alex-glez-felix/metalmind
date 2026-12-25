@@ -15,6 +15,7 @@
 mod action;
 mod argument;
 mod block;
+mod case;
 mod columns;
 mod command;
 mod command_names;

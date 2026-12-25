@@ -129,8 +129,7 @@ impl PickerDelegate for ViewNameQuestion {
     fn empty(&self) -> SharedString {
         self.answer()
             .err()
-            .map(|problem| problem.to_string().into())
-            .unwrap_or_default()
+            .map_or_default(|problem| problem.to_string().into())
     }
 }
 

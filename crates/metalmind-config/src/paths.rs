@@ -130,8 +130,7 @@ const KEY_NAME_LEN: usize = 40;
 fn vault_key(root: &Path) -> String {
     let name: String = root
         .file_name()
-        .map(|name| name.to_string_lossy())
-        .unwrap_or_default()
+        .map_or_default(|name| name.to_string_lossy())
         .chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {

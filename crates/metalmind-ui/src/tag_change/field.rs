@@ -58,7 +58,7 @@ impl TagField {
     pub fn current(self, tags: &Tags, tag: &str) -> String {
         let graph = tags.graph();
         let page = TagKey::parse(tag).and_then(|key| graph.page(graph.resolve(&key)));
-        page.map(|page| self.written(page)).unwrap_or_default()
+        page.map_or_default(|page| self.written(page))
     }
 
     fn written(self, page: &TagPage) -> String {

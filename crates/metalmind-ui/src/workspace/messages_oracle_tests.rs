@@ -47,8 +47,7 @@ fn el_mensaje_es_el_de_nvim(#[case] keys: &str) {
         .workspace
         .messages()
         .last()
-        .map(Message::text)
-        .unwrap_or_default()
+        .map_or_default(Message::text)
         .replace(&format!("{}/", dir.path().display()), "");
     assert_eq!(message, nvim.message);
 }

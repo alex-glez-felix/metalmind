@@ -82,8 +82,7 @@ impl TextScreen {
             })
             .collect();
         let formulas = style
-            .map(|style| style.math.iter().map(|spot| spot.range.clone()).collect())
-            .unwrap_or_default();
+            .map_or_default(|style| style.math.iter().map(|spot| spot.range.clone()).collect());
         Key {
             text: text.to_owned(),
             size: f32::from(size).to_bits(),

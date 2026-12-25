@@ -12,7 +12,7 @@ use super::{IndexedLink, LinkId, LinkIndex, LinkTarget};
 use crate::index::EntryKind;
 use crate::note_batch::NoteBatch;
 use crate::note_scan::NoteScan;
-use crate::parallel::in_parallel;
+use crate::parallel::{in_parallel, join};
 use crate::path::VaultPath;
 use crate::refresh::VaultChange;
 
@@ -159,32 +159,12 @@ impl LinkIndex {
     }
 
     /// Como [`LinkIndex::register`] con cada nota, pero toca cada entrada de los
-    /// mapas persistentes una sola vez: con un vault entero se nota al abrir.
+    /// mapas persistentes una sola vez y arma los dos índices inversos a la vez.
     fn register_all(&mut self, notes: Vec<(VaultPath, Vec<IndexedLink>)>) {
-        let mut by_key: StdHashMap<String, Vec<VaultPath>> = StdHashMap::new();
-        let mut incoming: StdHashMap<VaultPath, Vec<LinkId>> = StdHashMap::new();
-        for (path, links) in notes {
-            for (ordinal, link) in links.iter().enumerate() {
-                if let Some(key) = key_of(&path, &link.target_text) {
-                    by_key.entry(key).or_default().push(path.clone());
-                }
-                if let LinkTarget::Resolved(target) = &link.target {
-                    let id = LinkId {
-                        source: path.clone(),
-                        ordinal,
-                    };
-                    incoming.entry(target.clone()).or_default().push(id);
-                }
-            }
-            self.notes.insert(path, Arc::new(links));
-        }
-        self.by_key = by_key
+        (self.by_key, self.incoming) = join(|| sources_by_key(&notes), || incoming_links(&notes));
+        self.notes = notes
             .into_iter()
-            .map(|(key, paths)| (key, paths.into_iter().collect()))
-            .collect();
-        self.incoming = incoming
-            .into_iter()
-            .map(|(target, ids)| (target, ids.into_iter().collect()))
+            .map(|(path, links)| (path, Arc::new(links)))
             .collect();
     }
 
@@ -224,6 +204,44 @@ impl LinkIndex {
             }
         }
     }
+}
+
+fn sources_by_key(notes: &[(VaultPath, Vec<IndexedLink>)]) -> HashMap<String, OrdSet<VaultPath>> {
+    grouped(notes.iter().flat_map(|(path, links)| {
+        links
+            .iter()
+            .filter_map(move |link| Some((key_of(path, &link.target_text)?, path.clone())))
+    }))
+}
+
+fn incoming_links(notes: &[(VaultPath, Vec<IndexedLink>)]) -> HashMap<VaultPath, OrdSet<LinkId>> {
+    grouped(notes.iter().flat_map(|(path, links)| {
+        links.iter().enumerate().filter_map(move |(ordinal, link)| {
+            let LinkTarget::Resolved(target) = &link.target else {
+                return None;
+            };
+            let id = LinkId {
+                source: path.clone(),
+                ordinal,
+            };
+            Some((target.clone(), id))
+        })
+    }))
+}
+
+fn grouped<K, V>(pairs: impl Iterator<Item = (K, V)>) -> HashMap<K, OrdSet<V>>
+where
+    K: std::hash::Hash + Eq + Clone,
+    V: Ord + Clone,
+{
+    let mut groups: StdHashMap<K, Vec<V>> = StdHashMap::new();
+    for (key, value) in pairs {
+        groups.entry(key).or_default().push(value);
+    }
+    groups
+        .into_iter()
+        .map(|(key, values)| (key, values.into_iter().collect()))
+        .collect()
 }
 
 fn add_incoming(

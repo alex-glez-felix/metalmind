@@ -3,6 +3,7 @@ use std::ops::Range;
 use metalmind_buffer::{Buffer, ByteOffset, Edit, PerSelection, Selection};
 
 use crate::VimError;
+use crate::case;
 use crate::lines::clamp_normal;
 use crate::operator::{Operand, Outcome, content, union};
 
@@ -26,11 +27,9 @@ impl Transform {
     fn char(self, c: char) -> char {
         match self {
             Self::Replace(replacement) => replacement,
-            Self::Lowercase => single(c.to_lowercase()).unwrap_or(c),
-            Self::Uppercase => single(c.to_uppercase()).unwrap_or(c),
-            Self::ToggleCase if c.is_lowercase() => single(c.to_uppercase()).unwrap_or(c),
-            Self::ToggleCase if c.is_uppercase() => single(c.to_lowercase()).unwrap_or(c),
-            Self::ToggleCase => c,
+            Self::Lowercase => case::lower(c),
+            Self::Uppercase => case::upper(c),
+            Self::ToggleCase => case::toggled(c),
         }
     }
 
@@ -97,11 +96,4 @@ impl Transform {
 /// mayúsculas, que puede cambiar los bytes pero no los caracteres.
 pub(crate) fn cursor_on(buffer: &Buffer, (line, column): (usize, usize)) -> Selection {
     Selection::cursor(clamp_normal(buffer, buffer.offset_at_column(line, column)))
-}
-
-/// Como `utf_toupper` de vim, cambia un carácter por uno solo: si el cambio
-/// da varios (`ß` → `SS`), lo deja como está.
-fn single(mut chars: impl Iterator<Item = char>) -> Option<char> {
-    let c = chars.next()?;
-    chars.next().is_none().then_some(c)
 }

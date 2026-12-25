@@ -36,16 +36,14 @@ fn open(typed: &str, place: TagPlace) -> Option<TagCompletions> {
 
 /// Cada fila como se ve: el nombre y, si coincidió por él, el alias.
 fn shown(typed: &str) -> Vec<String> {
-    open(typed, TagPlace::Inline)
-        .map(|list| {
-            list.rows()
-                .map(|(completion, alias)| match alias {
-                    Some(alias) => format!("{} ({alias})", completion.name),
-                    None => completion.name.clone(),
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    open(typed, TagPlace::Inline).map_or_default(|list| {
+        list.rows()
+            .map(|(completion, alias)| match alias {
+                Some(alias) => format!("{} ({alias})", completion.name),
+                None => completion.name.clone(),
+            })
+            .collect()
+    })
 }
 
 /// Primero los que empiezan con lo escrito, de más notas a menos; después
@@ -196,8 +194,7 @@ fn el_plegado_de_varias_letras_coincide() {
             &BTreeSet::new(),
             &mut FuzzyMatcher::text(),
         )
-        .map(|list| list.rows().map(|(tag, _)| tag.name.clone()).collect())
-        .unwrap_or_default()
+        .map_or_default(|list| list.rows().map(|(tag, _)| tag.name.clone()).collect())
     };
     assert_eq!(names("GROSS"), ["Groß"]);
     assert_eq!(names("straß"), ["Strasse"]);
@@ -236,8 +233,7 @@ fn los_ocultos_no_se_ofrecen() {
             &hidden,
             &mut FuzzyMatcher::text(),
         )
-        .map(|list| list.rows().map(|(tag, _)| tag.name.clone()).collect())
-        .unwrap_or_default()
+        .map_or_default(|list| list.rows().map(|(tag, _)| tag.name.clone()).collect())
     };
     assert_eq!(names(&[]), ["ru", "rus", "bruma"]);
     assert_eq!(names(&["RU", "rus"]), ["bruma"]);

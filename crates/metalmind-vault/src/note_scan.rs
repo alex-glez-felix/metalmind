@@ -56,8 +56,7 @@ impl NoteScan {
             summary: Summary::of(text, &scan),
             properties: scan
                 .frontmatter
-                .map(|frontmatter| frontmatter.properties)
-                .unwrap_or_default(),
+                .map_or_default(|frontmatter| frontmatter.properties),
         }
     }
 }
