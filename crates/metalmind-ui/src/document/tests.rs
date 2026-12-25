@@ -44,6 +44,8 @@ fn abrir_lee_el_archivo() {
 #[rstest]
 #[case::con_salto("uno\ndos\n", "uno\ndos", "uno\ndos\n")]
 #[case::sin_salto("uno\ndos", "uno\ndos", "uno\ndos\n")]
+#[case::crlf("uno\r\ndos\r\n", "uno\ndos", "uno\r\ndos\r\n")]
+#[case::crlf_sin_salto("uno\r\ndos", "uno\ndos", "uno\r\ndos\r\n")]
 #[case::linea_vacia_al_final("uno\n\n", "uno\n", "uno\n\n")]
 #[case::vacio("", "", "")]
 #[case::solo_una_linea_vacia("\n", "", "\n")]
@@ -95,6 +97,8 @@ fn una_linea_vacia_cuenta_como_una_linea() {
 #[rstest]
 #[case::con_salto("uno\n", false, FileStats { lines: 1, bytes: 4 })]
 #[case::sin_salto("uno", true, FileStats { lines: 1, bytes: 3 })]
+#[case::crlf("uno\r\ndos\r\n", false, FileStats { lines: 2, bytes: 10 })]
+#[case::crlf_sin_salto("uno\r\ndos", true, FileStats { lines: 2, bytes: 8 })]
 #[case::vacio("", false, FileStats { lines: 0, bytes: 0 })]
 fn al_abrir_avisa_lo_que_hay_en_disco(
     #[case] on_disk: &str,

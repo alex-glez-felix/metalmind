@@ -118,7 +118,7 @@ impl TableFormat {
     }
 
     /// Una edición por fila que cambia y, si la hay, la fila nueva tras la
-    /// última. El `\r` de un archivo CRLF se queda, y la fila nueva lo lleva.
+    /// última. En un archivo con saltos mezclados el `\r` se queda, y la fila nueva lo lleva.
     fn edits(&self, buffer: &Buffer) -> Vec<Edit> {
         let mut edits: Vec<Edit> = self
             .lines()

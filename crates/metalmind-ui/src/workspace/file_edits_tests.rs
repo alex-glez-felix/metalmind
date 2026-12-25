@@ -200,6 +200,35 @@ fn el_salto_final_del_archivo_se_queda_fuera_del_buffer() {
     assert!(matches!(error, FileEditError::FinalNewline(_)), "{error}");
 }
 
+/// En un archivo con saltos `\r\n` los rangos cuentan los `\r`, que el buffer
+/// no tiene, y lo que se devuelve deshace el cambio.
+#[test]
+fn en_un_archivo_crlf_los_rangos_son_los_del_archivo() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("a.md");
+    fs::write(&path, "uno\r\n#rust\r\nfin\r\n").unwrap();
+    let mut session = Session::open(&path);
+    session.keys("A!⎋");
+    let before = session.workspace.file_text(&path).unwrap();
+    assert_eq!(before, "uno!\r\n#rust\r\nfin\r\n");
+    let edits = FileEdits {
+        edits: [
+            one_edit(6..11, "#rust", "#lenguaje").edits,
+            one_edit(16..18, "\r\n", "\r\n#nuevo\r\n").edits,
+        ]
+        .concat(),
+        ..one_edit(0..0, "", "")
+    };
+    let undo = session.workspace.edit_file(&path, &edits).unwrap();
+    assert_eq!(session.text(), "uno!\n#lenguaje\nfin\n#nuevo");
+    assert_eq!(
+        session.workspace.file_text(&path).unwrap(),
+        "uno!\r\n#lenguaje\r\nfin\r\n#nuevo\r\n"
+    );
+    session.workspace.edit_file(&path, &undo).unwrap();
+    assert_eq!(session.workspace.file_text(&path).unwrap(), before);
+}
+
 /// En un archivo vacío no hay `\n` final: el de lo agregado es el que
 /// pone el guardado.
 #[test]

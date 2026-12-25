@@ -13,7 +13,7 @@ use super::formula_tooltip::hover_at;
 use super::lines;
 use super::rows::scroll_by_pixels;
 use super::scroll::{Anchor, sideways, wheel_anchor};
-use crate::clipboard::SystemClipboard;
+use crate::clipboard::{SystemClipboard, pasted_text};
 
 impl Editor {
     fn offset_at(&self, position: Point<Pixels>, cx: &App) -> Option<ByteOffset> {
@@ -162,7 +162,7 @@ impl Editor {
         if let Some(offset) = self.offset_at(event.position, cx) {
             self.select(offset, offset, cx);
         }
-        let text = cx.read_from_primary().and_then(|item| item.text());
+        let text = cx.read_from_primary().and_then(|item| pasted_text(&item));
         self.paste_text(text, cx);
     }
 
