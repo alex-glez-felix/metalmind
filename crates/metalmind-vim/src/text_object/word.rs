@@ -22,11 +22,8 @@ pub(super) fn resolve(
     } else {
         SpanKind::Exclusive
     };
-    Ok(Span {
-        start: ends.anchor,
-        end: ends.head,
-        kind,
-    })
+    // En una última línea vacía el cursor retrocede a la de antes.
+    Ok(Span::between(ends.anchor, ends.head, kind))
 }
 
 /// En Visual; `false` si falló.
