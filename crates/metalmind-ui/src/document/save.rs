@@ -9,9 +9,9 @@ use super::{Document, FileStats, SaveError};
 use crate::disk::Disk;
 
 impl Document {
-    /// Escribe el buffer con un `\n` al final, aunque el archivo no lo
-    /// tuviera. Si el archivo cambió en disco desde que se leyó o se
-    /// escribió, no lo pisa.
+    /// Escribe el buffer con los saltos de línea del archivo y uno al final,
+    /// aunque no lo tuviera. Si el archivo cambió en disco desde que se leyó
+    /// o se escribió, no lo pisa.
     ///
     /// # Errors
     /// Si no tiene archivo, cambió en disco o no se pudo escribir; el
@@ -56,9 +56,10 @@ impl Document {
     }
 
     /// Lo que se escribe en el archivo: el buffer y, salvo que esté vacío, un
-    /// `\n` al final.
+    /// salto al final, con los saltos de línea del archivo.
     pub(crate) fn file_text(&self) -> String {
-        format!("{}{}", self.buffer, self.final_eol())
+        self.line_ending
+            .to_file(format!("{}{}", self.buffer, self.final_eol()))
     }
 
     /// El disco ya tiene `text`, lo que tiene el buffer.

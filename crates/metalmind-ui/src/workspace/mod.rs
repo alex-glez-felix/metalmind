@@ -583,6 +583,8 @@ fn clamp_cursor(buffer: &Buffer, offset: ByteOffset, mode: Mode) -> ByteOffset {
 #[path = "command_typing_tests.rs"]
 mod command_typing_tests;
 #[cfg(test)]
+mod line_endings_tests;
+#[cfg(test)]
 mod link_typing_tests;
 #[cfg(test)]
 #[path = "messages_oracle_tests.rs"]

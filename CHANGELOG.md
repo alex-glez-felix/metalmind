@@ -42,6 +42,8 @@ Los cambios que importan a quien usa Metalmind. El formato sigue
   intacto.
 - Como el `fixeol` de vim, el `\n` final del archivo no se ve como una línea
   vacía de más y al guardar se agrega si faltaba.
+- Como el `fileformat` de vim, un archivo con saltos `\r\n` los conserva al editarlo, y uno
+  con saltos mezclados se guarda como estaba.
 - Línea de comandos con `:w`, `:q`, `:q!` y `:wq`, con sus abreviaturas. `:q`
   y el cierre desde el gestor de ventanas se niegan si hay cambios sin
   guardar.

@@ -3,6 +3,7 @@
 //! vim es uno solo para todos (ver [`Workspace`](crate::workspace::Workspace)).
 
 mod board;
+mod line_ending;
 mod save;
 
 use std::fmt;
@@ -10,14 +11,15 @@ use std::path::{Path, PathBuf};
 
 use metalmind_buffer::{Buffer, BufferError, HistorySeq};
 use metalmind_syntax::{Rows, note_name};
-use metalmind_vault::{ContentHash, FileError};
+use metalmind_vault::{ContentHash, FileError, TextEdit};
 use metalmind_vim::DocState;
 
 pub use self::board::BoardEditError;
 use self::board::EngineScratch;
+use self::line_ending::LineEnding;
 
-/// Como el `fixeol` de vim: en disco cada línea termina en `\n`, y en el buffer
-/// la última no lo lleva.
+/// Como el `fixeol` de vim: en disco cada línea termina en su salto, y en el
+/// buffer la última no lo lleva.
 const EOL: &str = "\n";
 
 /// Lo que vim muestra en lugar de la ruta de un buffer sin archivo.
@@ -110,6 +112,7 @@ pub struct Document {
     blank_line: bool,
     /// Al archivo le faltaba el `\n` final y todavía no se guardó.
     noeol: bool,
+    line_ending: LineEnding,
 }
 
 impl Document {
@@ -122,11 +125,14 @@ impl Document {
         let text = metalmind_vault::read(path)?;
         let on_disk = text.as_deref().map(ContentHash::of);
         let text = text.unwrap_or_default();
+        let line_ending = LineEnding::of(&text);
+        let text = line_ending.to_buffer(text);
         let lines = text.strip_suffix(EOL);
         let mut document = Self::new(path, lines.unwrap_or(&text));
         document.on_disk = on_disk;
         document.blank_line = text == EOL;
         document.noeol = lines.is_none() && !text.is_empty();
+        document.line_ending = line_ending;
         Ok(document)
     }
 
@@ -154,6 +160,7 @@ impl Document {
             buffer,
             blank_line: false,
             noeol: false,
+            line_ending: LineEnding::default(),
         }
     }
 
@@ -224,6 +231,7 @@ impl Document {
         self.exists_on_disk() == other.exists_on_disk()
             && self.blank_line == other.blank_line
             && self.noeol == other.noeol
+            && self.line_ending == other.line_ending
             && self.buffer.to_string() == other.buffer.to_string()
     }
 
@@ -233,9 +241,11 @@ impl Document {
         if self.final_eol().is_empty() {
             return FileStats { lines: 0, bytes: 0 };
         }
+        let lines = self.buffer.line_count();
+        let extra = self.line_ending.as_str().len() - EOL.len();
         FileStats {
-            lines: self.buffer.line_count(),
-            bytes: self.buffer.len().get() + EOL.len(),
+            lines,
+            bytes: self.buffer.len().get() + EOL.len() + lines * extra,
         }
     }
 
@@ -247,7 +257,7 @@ impl Document {
         if self.noeol() {
             // Sin cambios, el buffer es el texto del archivo, que no está vacío.
             FileStats {
-                bytes: stats.bytes - EOL.len(),
+                bytes: stats.bytes - self.line_ending.as_str().len(),
                 ..stats
             }
         } else {
@@ -292,6 +302,11 @@ impl Document {
     #[must_use]
     pub fn buffer(&self) -> &Buffer {
         &self.buffer
+    }
+
+    /// `edits`, sobre [`Document::file_text`], sobre el texto del buffer.
+    pub(crate) fn edits_in_buffer(&self, edits: &[TextEdit]) -> Vec<TextEdit> {
+        self.line_ending.edits_in_buffer(&self.file_text(), edits)
     }
 
     /// Este documento, releído de disco, se queda con las marks de `old`

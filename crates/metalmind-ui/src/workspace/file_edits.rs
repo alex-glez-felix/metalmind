@@ -160,7 +160,7 @@ impl Workspace {
 }
 
 /// `edits` sobre el buffer de `document`, que no tiene el `\n` final de
-/// su archivo (lo pone el guardado), y las que lo devuelven.
+/// su archivo (lo pone el guardado), y las que devuelven el archivo.
 fn buffer_edits(
     path: &Path,
     document: &Document,
@@ -169,14 +169,14 @@ fn buffer_edits(
     let text = document.file_text();
     let (_, undo) = edits.apply(&text)?;
     let len = document.buffer().len().get();
-    let has_eol = text.len() > len;
+    let has_eol = !text.is_empty();
     let last = edits.edits.len().saturating_sub(1);
-    let edits = edits
-        .edits
-        .iter()
+    let edits = document
+        .edits_in_buffer(&edits.edits)
+        .into_iter()
         .enumerate()
         .map(|(at, edit)| {
-            let mut new = edit.new.clone();
+            let mut new = edit.new;
             if edit.range.start > len {
                 new.insert(0, '\n');
             }
