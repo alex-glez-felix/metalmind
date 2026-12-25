@@ -32,6 +32,21 @@ pub(crate) fn in_parallel<T: Send, R: Send>(items: Vec<T>, work: impl Fn(T) -> R
     })
 }
 
+/// Lo que dan `left` y `right`, corridas a la vez.
+pub(crate) fn join<L: Send, R>(
+    left: impl FnOnce() -> L + Send,
+    right: impl FnOnce() -> R,
+) -> (L, R) {
+    thread::scope(|scope| {
+        let left = scope.spawn(left);
+        let right = right();
+        let left = left
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        (left, right)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -40,5 +55,20 @@ mod tests {
     fn conserva_el_orden() {
         let items: Vec<usize> = (0..500).collect();
         assert_eq!(in_parallel(items.clone(), |item| item), items);
+    }
+
+    #[test]
+    fn da_los_dos_resultados() {
+        let words = ["a", "b"];
+        assert_eq!(
+            join(|| words.concat(), || words.len()),
+            ("ab".to_owned(), 2)
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "se propaga")]
+    fn el_panico_del_otro_hilo_se_propaga() {
+        join(|| panic!("se propaga"), || ());
     }
 }
