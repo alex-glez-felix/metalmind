@@ -257,6 +257,10 @@ use rstest_reuse::{self, apply, template};
 #[case("|ßᾳŉİǅ", "gUU", "|ẞᾼŉİǄ")]
 #[case("|ẞᾼŉİǅ", "guu", "|ßᾳŉiǅ")]
 #[case("|ßᾼŉİǅ", "g~~", "|ẞᾳŉiǄ")]
+#[case("|ßßßa", "gUll.", "ẞ|ẞßa")]
+#[case("|ßaß", "vlUl.", "ẞ|Aẞ")]
+#[case("|ßa", "gUlu", "|ßa")]
+#[case("|ßab", "vlUgvd", "|Ab")]
 // .
 #[case("|abc def", "yiwwvep0l.", "a|abc")]
 #[case("|abc def ghi", "yiwwvePw.", "abc abc| ")]

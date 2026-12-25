@@ -5,10 +5,8 @@ use std::collections::HashMap;
 use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
-/// Las mayúsculas que `char::to_uppercase` escribe con varios caracteres
-/// (`ß` → `SS`) y que sí existen como uno: el que tiene a `c` de minúscula
-/// (`ẞ`). Todas están en el plano básico; recorrer el resto sería diez veces
-/// más lento.
+/// La mayúscula de un carácter (`ẞ`) cuando `to_uppercase` da varios (`SS`).
+/// Todas están en el plano básico; recorrer el resto sería más lento.
 static CAPITALS: LazyLock<HashMap<char, char>> = LazyLock::new(|| capitals('\0'..='\u{FFFF}'));
 
 fn capitals(among: RangeInclusive<char>) -> HashMap<char, char> {
