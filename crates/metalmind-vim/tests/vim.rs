@@ -444,6 +444,21 @@ use rstest_reuse::{self, apply, template};
 #[case("ab|c", "ciwX<Esc>", "|X")]
 #[case("|", "diw", "|")]
 #[case("a\n|\nb", "diw", "a\n|\nb")]
+// iw en una última línea vacía
+#[case("ab\n|", "yiw", "a|b\n")]
+#[case("ab\n|", "yiwggP", "a|b\nb\n")]
+#[case("ab\n|", "yiW", "a|b\n")]
+#[case("ab\n|", "yaw", "ab\n|")]
+#[case("ab\n|", "y2iw", "ab\n|")]
+#[case("ab\n|", "diw", "|a")]
+#[case("ab\n|", "diwu", "a|b\n")]
+#[case("ab\n|", "ciwx<Esc>", "a|x")]
+#[case("ab\n|", "gUiw", "a|B\n")]
+#[case("ab\n|", ">iw", "|\tab\n")]
+#[case("ñ\n|", "yiw", "|ñ\n")]
+#[case("ab\n\n|", "yiw", "ab\n|\n")]
+#[case("ab\n\n|", "diw", "|ab")]
+#[case("|", "yiw", "|")]
 // iw aw iW aW con un count que no alcanza: fallan y el cursor queda donde
 // llegó buscando
 #[case("foo |qux", "d2aw", "foo qu|x")]
