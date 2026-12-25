@@ -62,7 +62,8 @@ impl Vim {
             self.fail();
             return Ok(());
         }
-        t.buffer.begin_transaction(t.selections.clone())?;
+        t.buffer
+            .begin_transaction_redo_to_after(t.selections.clone())?;
         let map = t.buffer.apply(edits)?;
         let after = t
             .selections

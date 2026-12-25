@@ -85,6 +85,11 @@ const ALIGNED: &str = "| a   | b   |\n| --- | --- |\n| un‸o | dos |";
     "<format>u<C-r>",
     "| a   | b   |\n| --- | --- |\n| un‸o | dos |"
 )]
+#[case(
+    "| largo | b |\n|-|-|\n| u | d‸os |",
+    "<format>u<C-r>",
+    "| largo | b   |\n| ----- | --- |\n| u     | d‸os |"
+)]
 #[case(ROUGH, ":tableformat<CR>u", "| a | b |\n|-|-|\n| un‸o | dos |")]
 // `.` alinea la tabla donde esté el cursor
 #[case(

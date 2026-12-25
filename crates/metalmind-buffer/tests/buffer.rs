@@ -9,7 +9,7 @@
 
 use metalmind_buffer::{
     Bias, Buffer, BufferError, ByteOffset, Edit, HistorySeq, LineAnchor, Point, Selection,
-    Selections, Splice, Traveled,
+    Selections, Splice,
 };
 use pretty_assertions::assert_eq;
 use proptest::prelude::*;
@@ -237,38 +237,51 @@ fn a_transaction_is_one_undo_step() {
     buffer.commit_transaction(cursor(3)).unwrap();
     assert_eq!(buffer.to_string(), "axybc");
 
-    let undone = buffer.undo().unwrap().unwrap().transaction;
-    assert_eq!(undone.selections_before(), &cursor(1));
-    assert_eq!(undone.selections_after(), &cursor(3));
+    assert_eq!(buffer.undo().unwrap(), Some(cursor(1)));
     assert_eq!(buffer.to_string(), "abc");
 
     buffer.redo().unwrap().unwrap();
     assert_eq!(buffer.to_string(), "axybc");
 }
 
-/// Al rehacer, lo de antes de las ediciones y lo de después caen en su letra,
-/// y lo de dentro no sale de lo reemplazado.
+/// Un cursor se queda en su línea y columna, en el inicio de una letra; con
+/// `begin_transaction_redo_to_after` y con varios, quedan los de después.
 #[test]
 fn redo_gives_the_selections_over_the_new_text() {
-    let mut buffer = Buffer::from("ab cd é");
-    let before = [0, 4, 6].map(|offset| Selection::cursor(at(offset)));
-    buffer
-        .begin_transaction(Selections::new(before.to_vec()).unwrap())
-        .unwrap();
-    let edits = vec![Edit::insert(at(0), "ñ\n"), Edit::replace(at(3)..at(5), "ñ")];
-    buffer.apply(edits).unwrap();
-    buffer.commit_transaction(cursor(0)).unwrap();
-    assert_eq!(buffer.to_string(), "ñ\nab ñ é");
-
-    let heads = |traveled: Traveled<'_>| -> Vec<usize> {
-        let selections = traveled.selections;
-        selections
-            .iter()
-            .map(|selection| selection.head.get())
-            .collect()
+    let run = |begin: fn(&mut Buffer, Selections) -> Result<(), BufferError>,
+               before: Selections,
+               after: Selections| {
+        let mut buffer = Buffer::from("ab\ncd");
+        begin(&mut buffer, before.clone()).unwrap();
+        buffer
+            .apply(vec![
+                Edit::insert(at(0), "x\n"),
+                Edit::replace(at(3)..at(4), "é"),
+            ])
+            .unwrap();
+        buffer.commit_transaction(after).unwrap();
+        assert_eq!(buffer.to_string(), "x\nab\néd");
+        assert_eq!(buffer.undo().unwrap(), Some(before));
+        buffer.redo().unwrap().unwrap()
     };
-    assert_eq!(heads(buffer.undo().unwrap().unwrap()), [0, 4, 6]);
-    assert_eq!(heads(buffer.redo().unwrap().unwrap()), [0, 6, 9]);
+    let two =
+        |a, b| Selections::new(vec![Selection::cursor(at(a)), Selection::cursor(at(b))]).unwrap();
+    assert_eq!(
+        run(Buffer::begin_transaction, cursor(4), cursor(7)),
+        cursor(3)
+    );
+    assert_eq!(
+        run(
+            Buffer::begin_transaction_redo_to_after,
+            cursor(4),
+            cursor(7)
+        ),
+        cursor(7)
+    );
+    assert_eq!(
+        run(Buffer::begin_transaction, two(0, 4), two(2, 7)),
+        two(2, 7)
+    );
 }
 
 #[test]
@@ -370,7 +383,7 @@ fn earlier_and_later_stop_at_the_ends() {
 }
 
 #[test]
-fn earlier_returns_the_last_transaction_it_crossed() {
+fn earlier_returns_the_cursor_of_the_last_transaction_it_crossed() {
     let mut buffer = Buffer::from("abc");
     for (start, text) in [(0, "x"), (3, "y")] {
         buffer.begin_transaction(cursor(start)).unwrap();
@@ -380,8 +393,7 @@ fn earlier_returns_the_last_transaction_it_crossed() {
     }
     assert_eq!(buffer.to_string(), "abc");
     buffer.later(2).unwrap();
-    let crossed = buffer.earlier(1).unwrap().unwrap().transaction;
-    assert_eq!(crossed.selections_before(), &cursor(0));
+    assert_eq!(buffer.earlier(1).unwrap(), Some(cursor(0)));
     assert_eq!(buffer.to_string(), "xabc");
 }
 
@@ -747,26 +759,23 @@ proptest! {
         }
     }
 
-    /// Se llegue por donde se llegue, los cursores que da el historial caen
-    /// en una letra, y los que no tocó el cambio, en la misma de antes.
+    /// Se llegue por donde se llegue, el cursor que da el historial cae en el
+    /// inicio de una letra del texto de ahora.
     #[test]
-    fn traveled_selections_belong_to_the_current_text(
+    fn the_history_never_gives_a_cursor_inside_a_char(
         text in "[a-zé\n ]{1,40}",
-        cursor_picks in prop::collection::vec(0usize..64, 1..4),
+        pick in 0usize..64,
         moves in prop::collection::vec(arbitrary_move(), 1..40),
     ) {
         let mut buffer = Buffer::from(text.as_str());
         for step in &moves {
-            let traveled = match step {
+            let selections = match step {
                 Move::Edit(picks) => {
                     let text = buffer.to_string();
                     let bounds = char_boundaries(&text);
-                    let cursors = cursor_picks.iter().map(|pick| Selection::cursor(at(bounds[pick % bounds.len()])));
-                    let cursors = Selections::new(cursors.collect::<Vec<_>>()).unwrap();
-                    let edits = arbitrary_edits(&text, picks);
-                    buffer.begin_transaction(cursors.clone()).unwrap();
-                    buffer.apply(edits).unwrap();
-                    buffer.commit_transaction(cursors).unwrap();
+                    buffer.begin_transaction(cursor(bounds[pick % bounds.len()])).unwrap();
+                    buffer.apply(arbitrary_edits(&text, picks)).unwrap();
+                    buffer.commit_transaction(cursor(0)).unwrap();
                     None
                 }
                 Move::Undo => buffer.undo().unwrap(),
@@ -774,9 +783,9 @@ proptest! {
                 Move::Earlier(steps) => buffer.earlier(*steps).unwrap(),
                 Move::Later(steps) => buffer.later(*steps).unwrap(),
             };
-            let Some(selections) = traveled.map(|traveled| traveled.selections) else { continue };
-            for selection in selections.iter() {
-                prop_assert!(buffer.is_char_boundary(selection.head), "{selection:?} en {:?}", buffer.to_string());
+            if let Some(selections) = selections {
+                let head = selections.primary().head;
+                prop_assert!(buffer.is_char_boundary(head), "{head} en {:?}", buffer.to_string());
             }
         }
     }

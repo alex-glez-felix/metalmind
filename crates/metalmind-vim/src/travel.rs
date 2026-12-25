@@ -1,4 +1,4 @@
-use metalmind_buffer::{Buffer, BufferError, Selection, Selections, Traveled};
+use metalmind_buffer::{Buffer, BufferError, Selection, Selections};
 
 use crate::lines::clamp_normal;
 
@@ -22,8 +22,8 @@ impl Travel {
         let restored = match self {
             Self::Undo => repeat(buffer, times, Buffer::undo)?,
             Self::Redo => repeat(buffer, times, Buffer::redo)?,
-            Self::Earlier => buffer.earlier(times)?.map(|traveled| traveled.selections),
-            Self::Later => buffer.later(times)?.map(|traveled| traveled.selections),
+            Self::Earlier => buffer.earlier(times)?,
+            Self::Later => buffer.later(times)?,
         };
         Ok(restored.map(|restored| {
             restored.map(|selection| Selection::cursor(clamp_normal(buffer, selection.head)))
@@ -31,19 +31,19 @@ impl Travel {
     }
 }
 
-/// Da `times` pasos con `step` mientras haya historial; devuelve las
-/// selecciones de antes del último cambio recorrido.
+/// Da `times` pasos con `step` mientras haya historial; devuelve lo que dejó
+/// el último.
 fn repeat(
     buffer: &mut Buffer,
     times: usize,
-    step: fn(&mut Buffer) -> Result<Option<Traveled<'_>>, BufferError>,
+    step: fn(&mut Buffer) -> Result<Option<Selections>, BufferError>,
 ) -> Result<Option<Selections>, BufferError> {
     let mut restored = None;
     for _ in 0..times {
-        let Some(traveled) = step(buffer)? else {
+        let Some(selections) = step(buffer)? else {
             break;
         };
-        restored = Some(traveled.selections);
+        restored = Some(selections);
     }
     Ok(restored)
 }

@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::anchor::Anchors;
-use crate::{BufferError, ByteOffset, Selection, Selections};
+use crate::{BufferError, ByteOffset, Selections};
 
 /// Edición ya aplicada, con lo necesario para deshacerla y rehacerla.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,79 +11,43 @@ pub(crate) struct AppliedEdit {
     pub inserted: String,
 }
 
-impl AppliedEdit {
-    fn end(&self) -> ByteOffset {
-        self.start + self.deleted.len()
-    }
-
-    /// Dónde queda `offset` tras la edición. Lo que estaba dentro de lo
-    /// reemplazado queda a la misma distancia del inicio, si cabe.
-    fn carry(&self, offset: ByteOffset) -> ByteOffset {
-        if offset <= self.start {
-            offset
-        } else if offset >= self.end() {
-            self.start + self.inserted.len() + (offset.get() - self.end().get())
-        } else {
-            let within = offset.get() - self.start.get();
-            self.start + self.inserted.floor_char_boundary(within)
-        }
-    }
-}
-
 /// Unidad de undo: todas las ediciones de un comando, en orden de aplicación.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Transaction {
+pub(crate) struct Transaction {
     edits: Vec<AppliedEdit>,
     selections_before: Selections,
     selections_after: Selections,
-    follows_text: bool,
+    redo_to_after: bool,
     /// Las anclas del otro lado de la transacción: las de antes mientras
     /// está hecha, las de después mientras está deshecha.
     anchors: Anchors,
 }
 
 impl Transaction {
-    #[must_use]
     pub fn selections_before(&self) -> &Selections {
         &self.selections_before
     }
 
-    #[must_use]
     pub fn selections_after(&self) -> &Selections {
         &self.selections_after
     }
 
-    pub(crate) fn edits(&self) -> &[AppliedEdit] {
+    pub fn edits(&self) -> &[AppliedEdit] {
         &self.edits
     }
 
-    /// El cursor de antes, si al rehacer se queda en su línea y columna, como
-    /// en vim. Con varios no: a cada uno lo mueven las ediciones de los demás.
-    pub(crate) fn fixed_cursor(&self) -> Option<ByteOffset> {
-        let single = self.selections_before.iter().len() == 1;
-        (single && !self.follows_text).then(|| self.selections_before.primary().head)
+    /// Si al rehacer quedan las selecciones de después. Un cursor solo se queda
+    /// en su línea y columna, como en vim; con varios, a cada uno lo mueven las
+    /// ediciones de los demás.
+    pub fn redoes_to_after(&self) -> bool {
+        self.redo_to_after || self.selections_before.iter().len() > 1
     }
 
-    /// Las selecciones de antes, llevadas por las ediciones.
-    pub(crate) fn carried_selections(&self) -> Selections {
-        let carry = |offset| {
-            let edits = self.edits.iter();
-            edits.fold(offset, |offset, edit| edit.carry(offset))
-        };
-        self.selections_before.map(|selection| Selection {
-            anchor: carry(selection.anchor),
-            head: carry(selection.head),
-            goal: selection.goal,
-        })
+    /// Si alguna edición empieza antes de `offset`: sin ninguna, señala lo
+    /// mismo en el texto de antes y en el de después.
+    pub fn edits_before(&self, offset: ByteOffset) -> bool {
+        self.edits.iter().any(|edit| edit.start < offset)
     }
-}
-
-/// La última transacción recorrida al moverse por el historial.
-#[derive(Clone, Debug)]
-pub struct Traveled<'h> {
-    pub transaction: &'h Transaction,
-    /// Las selecciones de antes del cambio, sobre el texto de ahora.
-    pub selections: Selections,
 }
 
 /// Número de secuencia de un estado del historial, como `changenr()` en vim:
@@ -138,9 +102,8 @@ struct Node {
 #[derive(Debug)]
 struct OpenTransaction {
     before: Selections,
-    /// Al rehacerla, las selecciones siguen al texto: sus ediciones no salen
-    /// del cursor.
-    follows_text: bool,
+    /// Al rehacerla, las selecciones quedan en las de después.
+    redo_to_after: bool,
     edits: Vec<AppliedEdit>,
     anchors: Anchors,
 }
@@ -200,7 +163,7 @@ impl History {
     pub fn begin(
         &mut self,
         before: Selections,
-        follows_text: bool,
+        redo_to_after: bool,
         anchors: Anchors,
     ) -> Result<(), BufferError> {
         if self.is_open() {
@@ -208,7 +171,7 @@ impl History {
         }
         self.open = Some(OpenTransaction {
             before,
-            follows_text,
+            redo_to_after,
             edits: Vec::new(),
             anchors,
         });
@@ -291,7 +254,7 @@ impl History {
                     edits: open.edits,
                     selections_before: open.before,
                     selections_after: after,
-                    follows_text: open.follows_text,
+                    redo_to_after: open.redo_to_after,
                     anchors: open.anchors,
                 },
             }),

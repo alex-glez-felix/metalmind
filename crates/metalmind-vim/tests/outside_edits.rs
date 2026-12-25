@@ -57,6 +57,21 @@ fn rehacer_deja_el_cursor_en_su_texto() {
     assert_eq!(editor.cursors(), "L1|ñ é\nL2z");
 }
 
+/// Con el cursor dentro de lo reemplazado, rehacer lo deja donde lo dejó
+/// aplicar, como a los otros paneles.
+#[test]
+fn rehacer_deja_el_cursor_donde_lo_dejo_aplicar() {
+    let mut editor = Editor::new("a #ru|st b");
+    editor
+        .run(|vim, t| vim.apply_edits(vec![replace(2, 7, "#lenguaje")], t))
+        .unwrap();
+    assert_eq!(editor.cursors(), "a |#lenguaje b");
+    editor.keys("u");
+    assert_eq!(editor.cursors(), "a #ru|st b");
+    editor.keys("<C-r>");
+    assert_eq!(editor.cursors(), "a |#lenguaje b");
+}
+
 /// No es un cambio para `.`: repite lo último que se tecleó.
 #[test]
 fn punto_repite_lo_tecleado_no_lo_aplicado() {

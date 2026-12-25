@@ -224,6 +224,7 @@ fn nvim_markdown_oracle(#[case] before: &str, #[case] keys: &str, #[case] after:
 #[case("|- [ ] a\n- [x] b\n- c", "3<toggle>", "|- [x] a\n- [ ] b\n- [ ] c")]
 #[case("|- [ ] a\n- [ ] b", "<toggle>j.", "- [x] a\n|- [x] b")]
 #[case("|- [ ] a\n- [ ] b", "<toggle>u", "|- [ ] a\n- [ ] b")]
+#[case("- it|em", "<toggle>u<C-r>", "- [ ] it|em")]
 #[case("- [ ] a\n- [ ] |b\nc", "Vk<toggle>", "- [x] |a\n- [x] b\nc")]
 // La casilla es la que se pinta: tras dos blancos es texto, y un tab adentro la marca.
 #[case("|-  [x] a", "<toggle>", "|-  [ ] [x] a")]

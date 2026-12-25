@@ -1004,7 +1004,7 @@ fn nvim_oracle(#[case] before: &str, #[case] keys: &str, #[case] after: &str) {
 #[case("|ßa |ßb", "2~", "ẞA| ẞ|B")]
 #[case("|ab |cd", "x", "|b |d")]
 #[case("|ab |cd", "xu<C-r>", "|b |d")]
-#[case("|ñb |écd é", "ihé<Esc>u<C-r>", "|héñb |héécd é")]
+#[case("|ñb |écd é", "ihé<Esc>u<C-r>", "h|éñb h|éécd é")]
 #[case("|ab\n|cd\n|ef", "ddu<C-r>", "|")]
 #[case("|ab\n|cd", "Oñ<Esc>u<C-r>", "|ñ\nab\n|ñ\ncd")]
 fn multiple_cursors(#[case] before: &str, #[case] keys: &str, #[case] after: &str) {

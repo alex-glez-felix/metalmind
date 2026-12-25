@@ -107,13 +107,16 @@ impl Buffer {
         self.history.begin(before, false, self.anchors.clone())
     }
 
-    /// Como [`Buffer::begin_transaction`], para ediciones que no salen del
-    /// cursor, como las de un cambio del vault: al rehacerlas, las selecciones
-    /// siguen al texto en vez de quedarse en su línea y columna.
+    /// Como [`Buffer::begin_transaction`], para ediciones que mueven el texto
+    /// del cursor sin que él las haga, como un cambio del vault: al rehacerlas
+    /// queda donde lo dejaron, y no en su línea y columna de antes.
     ///
     /// # Errors
     /// [`BufferError::TransactionAlreadyOpen`] si ya hay una abierta.
-    pub fn begin_outside_transaction(&mut self, before: Selections) -> Result<(), BufferError> {
+    pub fn begin_transaction_redo_to_after(
+        &mut self,
+        before: Selections,
+    ) -> Result<(), BufferError> {
         self.history.begin(before, true, self.anchors.clone())
     }
 
