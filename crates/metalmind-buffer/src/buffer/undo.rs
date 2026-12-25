@@ -66,7 +66,7 @@ impl Buffer {
                 let cursor = before.primary().head;
                 let moves = transaction.edits_before(cursor);
                 let point = moves.then(|| self.point_at(cursor)).transpose()?;
-                (before.clone(), point)
+                (Selections::single(Selection::cursor(cursor)), point)
             }
         };
         self.cross(last)?;

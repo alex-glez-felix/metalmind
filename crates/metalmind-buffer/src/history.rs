@@ -36,11 +36,10 @@ impl Transaction {
         &self.edits
     }
 
-    /// Si al rehacer quedan las selecciones de después. Un cursor solo se queda
-    /// en su línea y columna, como en vim; con varios, a cada uno lo mueven las
-    /// ediciones de los demás.
+    /// Si al rehacer quedan las selecciones de después, y no el cursor de antes
+    /// en su línea y columna, como en vim.
     pub fn redoes_to_after(&self) -> bool {
-        self.redo_to_after || self.selections_before.iter().len() > 1
+        self.redo_to_after
     }
 
     /// Si alguna edición empieza antes de `offset`: sin ninguna, señala lo
@@ -169,6 +168,8 @@ impl History {
         if self.is_open() {
             return Err(BufferError::TransactionAlreadyOpen);
         }
+        // Con varios cursores, a cada uno lo mueven las ediciones de los demás.
+        let redo_to_after = redo_to_after || before.iter().len() > 1;
         self.open = Some(OpenTransaction {
             before,
             redo_to_after,

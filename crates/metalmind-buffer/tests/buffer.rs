@@ -8,7 +8,7 @@
 )]
 
 use metalmind_buffer::{
-    Bias, Buffer, BufferError, ByteOffset, Edit, HistorySeq, LineAnchor, Point, Selection,
+    Bias, Buffer, BufferError, ByteOffset, Edit, Goal, HistorySeq, LineAnchor, Point, Selection,
     Selections, Splice,
 };
 use pretty_assertions::assert_eq;
@@ -282,6 +282,51 @@ fn redo_gives_the_selections_over_the_new_text() {
         run(Buffer::begin_transaction, two(0, 4), two(2, 7)),
         two(2, 7)
     );
+}
+
+/// El otro extremo de una selección no pasa al texto nuevo, donde podría
+/// partir una letra.
+#[test]
+fn redo_gives_a_cursor_and_not_the_old_selection() {
+    let mut buffer = Buffer::from("ab");
+    let selection = Selection {
+        anchor: at(1),
+        head: at(0),
+        goal: Goal::None,
+    };
+    buffer
+        .begin_transaction(Selections::single(selection))
+        .unwrap();
+    buffer
+        .apply(vec![Edit::replace(at(0)..at(2), "é")])
+        .unwrap();
+    buffer.commit_transaction(cursor(0)).unwrap();
+    buffer.undo().unwrap();
+    assert_eq!(buffer.redo().unwrap(), Some(cursor(0)));
+}
+
+/// En un paso que une un cambio de un cursor y otro de varios quedan todos.
+#[test]
+fn redo_of_a_group_keeps_every_cursor() {
+    let mut buffer = Buffer::from("ab");
+    let two = Selections::new(vec![Selection::cursor(at(1)), Selection::cursor(at(3))]).unwrap();
+    buffer.begin_undo_group();
+    for (before, after, edits) in [
+        (cursor(0), cursor(0), vec![Edit::insert(at(0), "x")]),
+        (
+            Selections::new(vec![Selection::cursor(at(0)), Selection::cursor(at(1))]).unwrap(),
+            two.clone(),
+            vec![Edit::insert(at(0), "y"), Edit::insert(at(1), "z")],
+        ),
+    ] {
+        buffer.begin_transaction(before).unwrap();
+        buffer.apply(edits).unwrap();
+        buffer.commit_transaction(after).unwrap();
+    }
+    buffer.end_undo_group();
+    assert_eq!(buffer.undo().unwrap(), Some(cursor(0)));
+    assert_eq!(buffer.to_string(), "ab");
+    assert_eq!(buffer.redo().unwrap(), Some(two));
 }
 
 #[test]
