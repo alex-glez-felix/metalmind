@@ -90,6 +90,12 @@ const ALIGNED: &str = "| a   | b   |\n| --- | --- |\n| un‸o | dos |";
     "<format>u<C-r>",
     "| largo | b   |\n| ----- | --- |\n| u     | d‸os |"
 )]
+// también si alinear es solo una parte del paso, como en una macro
+#[case(
+    "| largo | b |\n|-|-|\n| u | d‸os |",
+    "qax:tableformat<CR>quu@au<C-r>",
+    "| largo | b   |\n| ----- | --- |\n| u     | d‸s  |"
+)]
 #[case(ROUGH, ":tableformat<CR>u", "| a | b |\n|-|-|\n| un‸o | dos |")]
 // `.` alinea la tabla donde esté el cursor
 #[case(

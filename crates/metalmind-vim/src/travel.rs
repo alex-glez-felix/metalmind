@@ -12,8 +12,8 @@ pub(crate) enum Travel {
 }
 
 impl Travel {
-    /// Como vim, deja el cursor donde empezó el último cambio recorrido;
-    /// `None` si no había historial que recorrer.
+    /// Deja el cursor donde diga el historial, sin pasar del último carácter
+    /// de la línea; `None` si no había historial que recorrer.
     pub(crate) fn run(
         self,
         buffer: &mut Buffer,

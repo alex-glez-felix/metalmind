@@ -220,6 +220,7 @@ impl History {
                 Some(joined) => {
                     joined.edits.extend(open.edits);
                     joined.selections_after = after;
+                    joined.redo_to_after |= open.redo_to_after;
                 }
                 None => self.push(open, after),
             }
