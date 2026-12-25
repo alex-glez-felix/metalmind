@@ -13,28 +13,39 @@ pub(crate) struct AppliedEdit {
 
 /// Unidad de undo: todas las ediciones de un comando, en orden de aplicación.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Transaction {
+pub(crate) struct Transaction {
     edits: Vec<AppliedEdit>,
     selections_before: Selections,
     selections_after: Selections,
+    redo_to_after: bool,
     /// Las anclas del otro lado de la transacción: las de antes mientras
     /// está hecha, las de después mientras está deshecha.
     anchors: Anchors,
 }
 
 impl Transaction {
-    #[must_use]
     pub fn selections_before(&self) -> &Selections {
         &self.selections_before
     }
 
-    #[must_use]
     pub fn selections_after(&self) -> &Selections {
         &self.selections_after
     }
 
-    pub(crate) fn edits(&self) -> &[AppliedEdit] {
+    pub fn edits(&self) -> &[AppliedEdit] {
         &self.edits
+    }
+
+    /// Si al rehacer quedan las selecciones de después, y no el cursor de antes
+    /// en su línea y columna, como en vim.
+    pub fn redoes_to_after(&self) -> bool {
+        self.redo_to_after
+    }
+
+    /// Si alguna edición empieza antes de `offset`: sin ninguna, señala lo
+    /// mismo en el texto de antes y en el de después.
+    pub fn edits_before(&self, offset: ByteOffset) -> bool {
+        self.edits.iter().any(|edit| edit.start < offset)
     }
 }
 
@@ -90,6 +101,8 @@ struct Node {
 #[derive(Debug)]
 struct OpenTransaction {
     before: Selections,
+    /// Al rehacerla, las selecciones quedan en las de después.
+    redo_to_after: bool,
     edits: Vec<AppliedEdit>,
     anchors: Anchors,
 }
@@ -146,12 +159,20 @@ impl History {
             .is_some_and(|open| !open.edits.is_empty())
     }
 
-    pub fn begin(&mut self, before: Selections, anchors: Anchors) -> Result<(), BufferError> {
+    pub fn begin(
+        &mut self,
+        before: Selections,
+        redo_to_after: bool,
+        anchors: Anchors,
+    ) -> Result<(), BufferError> {
         if self.is_open() {
             return Err(BufferError::TransactionAlreadyOpen);
         }
+        // Con varios cursores, a cada uno lo mueven las ediciones de los demás.
+        let redo_to_after = redo_to_after || before.iter().len() > 1;
         self.open = Some(OpenTransaction {
             before,
+            redo_to_after,
             edits: Vec::new(),
             anchors,
         });
@@ -200,6 +221,7 @@ impl History {
                 Some(joined) => {
                     joined.edits.extend(open.edits);
                     joined.selections_after = after;
+                    joined.redo_to_after |= open.redo_to_after;
                 }
                 None => self.push(open, after),
             }
@@ -234,6 +256,7 @@ impl History {
                     edits: open.edits,
                     selections_before: open.before,
                     selections_after: after,
+                    redo_to_after: open.redo_to_after,
                     anchors: open.anchors,
                 },
             }),

@@ -24,7 +24,8 @@ impl Vim {
     /// Alinea la tabla de cada cursor, en un solo paso de undo; cada
     /// cursor se queda en su celda. `false` si ninguno está en una tabla.
     pub(super) fn align_tables(t: &mut Target<'_>) -> Result<bool, VimError> {
-        t.buffer.begin_transaction(t.selections.clone())?;
+        t.buffer
+            .begin_transaction_redo_to_after(t.selections.clone())?;
         let styles = LazyStyles::new(t.doc.styles_mut());
         let (aligned, any) = markdown::align_tables(t.buffer, t.selections, &styles, Move::Stay)?;
         let after = if any {

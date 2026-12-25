@@ -8,7 +8,7 @@
 )]
 
 use metalmind_buffer::{
-    Bias, Buffer, BufferError, ByteOffset, Edit, HistorySeq, LineAnchor, Point, Selection,
+    Bias, Buffer, BufferError, ByteOffset, Edit, Goal, HistorySeq, LineAnchor, Point, Selection,
     Selections, Splice,
 };
 use pretty_assertions::assert_eq;
@@ -237,13 +237,96 @@ fn a_transaction_is_one_undo_step() {
     buffer.commit_transaction(cursor(3)).unwrap();
     assert_eq!(buffer.to_string(), "axybc");
 
-    let undone = buffer.undo().unwrap().unwrap();
-    assert_eq!(undone.selections_before(), &cursor(1));
-    assert_eq!(undone.selections_after(), &cursor(3));
+    assert_eq!(buffer.undo().unwrap(), Some(cursor(1)));
     assert_eq!(buffer.to_string(), "abc");
 
     buffer.redo().unwrap().unwrap();
     assert_eq!(buffer.to_string(), "axybc");
+}
+
+/// Un cursor se queda en su línea y columna, en el inicio de una letra; con
+/// `begin_transaction_redo_to_after` y con varios, quedan los de después.
+#[test]
+fn redo_gives_the_selections_over_the_new_text() {
+    let run = |begin: fn(&mut Buffer, Selections) -> Result<(), BufferError>,
+               before: Selections,
+               after: Selections| {
+        let mut buffer = Buffer::from("ab\ncd");
+        begin(&mut buffer, before.clone()).unwrap();
+        buffer
+            .apply(vec![
+                Edit::insert(at(0), "x\n"),
+                Edit::replace(at(3)..at(4), "é"),
+            ])
+            .unwrap();
+        buffer.commit_transaction(after).unwrap();
+        assert_eq!(buffer.to_string(), "x\nab\néd");
+        assert_eq!(buffer.undo().unwrap(), Some(before));
+        buffer.redo().unwrap().unwrap()
+    };
+    let two =
+        |a, b| Selections::new(vec![Selection::cursor(at(a)), Selection::cursor(at(b))]).unwrap();
+    assert_eq!(
+        run(Buffer::begin_transaction, cursor(4), cursor(7)),
+        cursor(3)
+    );
+    assert_eq!(
+        run(
+            Buffer::begin_transaction_redo_to_after,
+            cursor(4),
+            cursor(7)
+        ),
+        cursor(7)
+    );
+    assert_eq!(
+        run(Buffer::begin_transaction, two(0, 4), two(2, 7)),
+        two(2, 7)
+    );
+}
+
+/// El otro extremo de una selección no pasa al texto nuevo, donde podría
+/// partir una letra.
+#[test]
+fn redo_gives_a_cursor_and_not_the_old_selection() {
+    let mut buffer = Buffer::from("ab");
+    let selection = Selection {
+        anchor: at(1),
+        head: at(0),
+        goal: Goal::None,
+    };
+    buffer
+        .begin_transaction(Selections::single(selection))
+        .unwrap();
+    buffer
+        .apply(vec![Edit::replace(at(0)..at(2), "é")])
+        .unwrap();
+    buffer.commit_transaction(cursor(0)).unwrap();
+    buffer.undo().unwrap();
+    assert_eq!(buffer.redo().unwrap(), Some(cursor(0)));
+}
+
+/// En un paso que une un cambio de un cursor y otro de varios quedan todos.
+#[test]
+fn redo_of_a_group_keeps_every_cursor() {
+    let mut buffer = Buffer::from("ab");
+    let two = Selections::new(vec![Selection::cursor(at(1)), Selection::cursor(at(3))]).unwrap();
+    buffer.begin_undo_group();
+    for (before, after, edits) in [
+        (cursor(0), cursor(0), vec![Edit::insert(at(0), "x")]),
+        (
+            Selections::new(vec![Selection::cursor(at(0)), Selection::cursor(at(1))]).unwrap(),
+            two.clone(),
+            vec![Edit::insert(at(0), "y"), Edit::insert(at(1), "z")],
+        ),
+    ] {
+        buffer.begin_transaction(before).unwrap();
+        buffer.apply(edits).unwrap();
+        buffer.commit_transaction(after).unwrap();
+    }
+    buffer.end_undo_group();
+    assert_eq!(buffer.undo().unwrap(), Some(cursor(0)));
+    assert_eq!(buffer.to_string(), "ab");
+    assert_eq!(buffer.redo().unwrap(), Some(two));
 }
 
 #[test]
@@ -345,7 +428,7 @@ fn earlier_and_later_stop_at_the_ends() {
 }
 
 #[test]
-fn earlier_returns_the_last_transaction_it_crossed() {
+fn earlier_returns_the_cursor_of_the_last_transaction_it_crossed() {
     let mut buffer = Buffer::from("abc");
     for (start, text) in [(0, "x"), (3, "y")] {
         buffer.begin_transaction(cursor(start)).unwrap();
@@ -355,8 +438,7 @@ fn earlier_returns_the_last_transaction_it_crossed() {
     }
     assert_eq!(buffer.to_string(), "abc");
     buffer.later(2).unwrap();
-    let crossed = buffer.earlier(1).unwrap().unwrap();
-    assert_eq!(crossed.selections_before(), &cursor(0));
+    assert_eq!(buffer.earlier(1).unwrap(), Some(cursor(0)));
     assert_eq!(buffer.to_string(), "xabc");
 }
 
@@ -719,6 +801,37 @@ proptest! {
         for expected in states.iter().skip(1) {
             buffer.redo().unwrap();
             prop_assert_eq!(&buffer.to_string(), expected);
+        }
+    }
+
+    /// Se llegue por donde se llegue, el cursor que da el historial cae en el
+    /// inicio de una letra del texto de ahora.
+    #[test]
+    fn the_history_never_gives_a_cursor_inside_a_char(
+        text in "[a-zé\n ]{1,40}",
+        pick in 0usize..64,
+        moves in prop::collection::vec(arbitrary_move(), 1..40),
+    ) {
+        let mut buffer = Buffer::from(text.as_str());
+        for step in &moves {
+            let selections = match step {
+                Move::Edit(picks) => {
+                    let text = buffer.to_string();
+                    let bounds = char_boundaries(&text);
+                    buffer.begin_transaction(cursor(bounds[pick % bounds.len()])).unwrap();
+                    buffer.apply(arbitrary_edits(&text, picks)).unwrap();
+                    buffer.commit_transaction(cursor(0)).unwrap();
+                    None
+                }
+                Move::Undo => buffer.undo().unwrap(),
+                Move::Redo => buffer.redo().unwrap(),
+                Move::Earlier(steps) => buffer.earlier(*steps).unwrap(),
+                Move::Later(steps) => buffer.later(*steps).unwrap(),
+            };
+            if let Some(selections) = selections {
+                let head = selections.primary().head;
+                prop_assert!(buffer.is_char_boundary(head), "{head} en {:?}", buffer.to_string());
+            }
         }
     }
 

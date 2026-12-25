@@ -22,7 +22,7 @@ pub use anchor::{LineAnchor, LineChange, Point};
 pub use buffer::Buffer;
 pub use edit::{Bias, Edit, EditMap};
 pub use error::BufferError;
-pub use history::{HistorySeq, Transaction};
+pub use history::HistorySeq;
 pub use offset::ByteOffset;
 pub use selection::{Goal, PerSelection, Selection, Selections};
 pub use snapshot::Snapshot;

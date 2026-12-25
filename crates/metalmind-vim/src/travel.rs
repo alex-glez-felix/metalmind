@@ -1,4 +1,4 @@
-use metalmind_buffer::{Buffer, BufferError, Selection, Selections, Transaction};
+use metalmind_buffer::{Buffer, BufferError, Selection, Selections};
 
 use crate::lines::clamp_normal;
 
@@ -12,8 +12,8 @@ pub(crate) enum Travel {
 }
 
 impl Travel {
-    /// Como vim, deja el cursor donde empezó el último cambio recorrido;
-    /// `None` si no había historial que recorrer.
+    /// Deja el cursor donde diga el historial, sin pasar del último carácter
+    /// de la línea; `None` si no había historial que recorrer.
     pub(crate) fn run(
         self,
         buffer: &mut Buffer,
@@ -22,8 +22,8 @@ impl Travel {
         let restored = match self {
             Self::Undo => repeat(buffer, times, Buffer::undo)?,
             Self::Redo => repeat(buffer, times, Buffer::redo)?,
-            Self::Earlier => buffer.earlier(times)?.map(cursors_before),
-            Self::Later => buffer.later(times)?.map(cursors_before),
+            Self::Earlier => buffer.earlier(times)?,
+            Self::Later => buffer.later(times)?,
         };
         Ok(restored.map(|restored| {
             restored.map(|selection| Selection::cursor(clamp_normal(buffer, selection.head)))
@@ -31,23 +31,19 @@ impl Travel {
     }
 }
 
-/// Da `times` pasos con `step` mientras haya historial; devuelve las
-/// selecciones de antes del último cambio recorrido.
+/// Da `times` pasos con `step` mientras haya historial; devuelve lo que dejó
+/// el último.
 fn repeat(
     buffer: &mut Buffer,
     times: usize,
-    step: fn(&mut Buffer) -> Result<Option<&Transaction>, BufferError>,
+    step: fn(&mut Buffer) -> Result<Option<Selections>, BufferError>,
 ) -> Result<Option<Selections>, BufferError> {
     let mut restored = None;
     for _ in 0..times {
-        let Some(transaction) = step(buffer)? else {
+        let Some(selections) = step(buffer)? else {
             break;
         };
-        restored = Some(cursors_before(transaction));
+        restored = Some(selections);
     }
     Ok(restored)
-}
-
-fn cursors_before(transaction: &Transaction) -> Selections {
-    transaction.selections_before().clone()
 }
