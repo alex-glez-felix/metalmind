@@ -221,7 +221,12 @@ fn step_left(buffer: &Buffer, head: ByteOffset, times: usize) -> ByteOffset {
     offset
 }
 
-fn step_right(buffer: &Buffer, head: ByteOffset, times: usize, limit: ByteOffset) -> ByteOffset {
+pub(crate) fn step_right(
+    buffer: &Buffer,
+    head: ByteOffset,
+    times: usize,
+    limit: ByteOffset,
+) -> ByteOffset {
     let mut offset = head;
     for _ in 0..times {
         if offset >= limit {

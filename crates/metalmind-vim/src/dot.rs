@@ -73,6 +73,8 @@ pub(crate) enum Change {
     /// Un cambio en Visual por bloque, sobre un bloque del mismo tamaño
     /// desde el cursor.
     Block(BlockChange, BlockSize),
+    /// `~`, en tantos caracteres como diga el count.
+    ToggleCaseRight,
     /// `editor::toggle_checkbox`, en tantas líneas como diga el count.
     ToggleCheckbox,
     /// `editor::format_table`, en la tabla donde esté el cursor.

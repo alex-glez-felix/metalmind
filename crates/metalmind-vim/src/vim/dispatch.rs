@@ -120,6 +120,7 @@ impl Vim {
                 let object = Object::Motion(Motion::Right).into();
                 self.operate(Operator::Delete, object, t)?;
             }
+            (Action::ToggleCaseRight, Mode::Normal) => self.toggle_case_right(t)?,
             (Action::Visual(kind), Mode::Normal) => self.enter_visual(kind, t),
             (Action::RestoreVisual, Mode::Normal) => self.restore_visual(t),
             (Action::Insert(at), Mode::Normal) => {
