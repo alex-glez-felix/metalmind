@@ -6,6 +6,7 @@ use metalmind_board::{DEFAULT_SHAPE, DEFAULT_TEXT, Frame, GRID, Node, NodeKind, 
 
 use super::hints::Hints;
 use super::{BoardView, Camera, Tool};
+use crate::clipboard::pasted_text;
 use crate::theme::Theme;
 use crate::workspace::{Message, PaneId, Workspace, WorkspaceError};
 
@@ -190,7 +191,7 @@ impl BoardView {
     }
 
     pub(super) fn paste(&mut self, theme: &Theme, cx: &mut Context<Self>) {
-        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+        let Some(text) = cx.read_from_clipboard().and_then(|item| pasted_text(&item)) else {
             return;
         };
         let Some(center) = self.view_center() else {

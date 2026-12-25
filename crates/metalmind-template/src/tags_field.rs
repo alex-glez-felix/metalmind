@@ -92,15 +92,17 @@ fn with_new_frontmatter(text: &str, tags: &[&str]) -> String {
         0
     };
     let (bom, body) = text.split_at(bom);
-    format!("{bom}---\ntags: {}\n---\n{body}", flow_list(tags))
+    let newline = newline_of(text);
+    let tags = flow_list(tags);
+    format!("{bom}---{newline}tags: {tags}{newline}---{newline}{body}")
+}
+
+fn newline_of(text: &str) -> &'static str {
+    if text.contains("\r\n") { "\r\n" } else { "\n" }
 }
 
 fn with_field_extended(text: &str, frontmatter: &Frontmatter, missing: &[&str]) -> String {
-    let newline = if text[frontmatter.span.clone()].contains("\r\n") {
-        "\r\n"
-    } else {
-        "\n"
-    };
+    let newline = newline_of(&text[frontmatter.span.clone()]);
     let base = frontmatter.yaml.start;
     let yaml = &text[frontmatter.yaml.clone()];
     let Some(field) = tags_field(yaml) else {
@@ -289,6 +291,11 @@ mod tests {
         "---\r\ntags:\r\n  - a\r\notro: 1\r\n---\r\n",
         &["b"],
         "---\r\ntags:\r\n  - a\r\n  - b\r\notro: 1\r\n---\r\n"
+    )]
+    #[case::crlf_sin_frontmatter(
+        "\u{FEFF}uno\r\ndos\r\n",
+        &["a"],
+        "\u{FEFF}---\r\ntags: [a]\r\n---\r\nuno\r\ndos\r\n"
     )]
     #[case::unicode("---\ntags: [ñandú]\n---\n", &["über"], "---\ntags: [ñandú, über]\n---\n")]
     #[case::nested_key_is_not_tags(

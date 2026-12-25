@@ -224,15 +224,12 @@ impl Document {
         self.on_disk.is_some()
     }
 
-    /// Representa el mismo archivo en disco que `other`: si existe, su texto
-    /// y sus saltos de línea finales, que el texto del buffer no distingue.
+    /// Los dos se leyeron o se guardaron con los mismos bytes en disco. No
+    /// compara cómo los tiene cada uno: el mismo archivo, releído, puede tener
+    /// otro tipo de salto (vacío, por ejemplo, no tiene ninguno).
     #[must_use]
     pub fn same_on_disk(&self, other: &Self) -> bool {
-        self.exists_on_disk() == other.exists_on_disk()
-            && self.blank_line == other.blank_line
-            && self.noeol == other.noeol
-            && self.line_ending == other.line_ending
-            && self.buffer.to_string() == other.buffer.to_string()
+        self.on_disk == other.on_disk
     }
 
     /// Lo que ocuparía en disco al guardarlo ahora.
@@ -304,9 +301,9 @@ impl Document {
         &self.buffer
     }
 
-    /// `edits`, sobre [`Document::file_text`], sobre el texto del buffer.
-    pub(crate) fn edits_in_buffer(&self, edits: &[TextEdit]) -> Vec<TextEdit> {
-        self.line_ending.edits_in_buffer(&self.file_text(), edits)
+    /// `edits`, sobre `file` ([`Document::file_text`]), sobre el texto del buffer.
+    pub(crate) fn edits_in_buffer(&self, file: &str, edits: &[TextEdit]) -> Vec<TextEdit> {
+        self.line_ending.edits_in_buffer(file, edits)
     }
 
     /// Este documento, releído de disco, se queda con las marks de `old`

@@ -172,7 +172,7 @@ fn buffer_edits(
     let has_eol = !text.is_empty();
     let last = edits.edits.len().saturating_sub(1);
     let edits = document
-        .edits_in_buffer(&edits.edits)
+        .edits_in_buffer(&text, &edits.edits)
         .into_iter()
         .enumerate()
         .map(|(at, edit)| {

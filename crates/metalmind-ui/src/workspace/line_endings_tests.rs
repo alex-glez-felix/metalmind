@@ -82,3 +82,21 @@ fn releer_un_archivo_que_solo_cambio_de_saltos_los_toma() {
     session.keys("Ax⎋:w⏎");
     assert_eq!(fs::read_to_string(&path).unwrap(), "unox\ndos\n");
 }
+
+/// El aviso del propio guardado no relee el archivo, aunque lo guardado ya no
+/// diga el tipo de salto con el que se abrió: `u` tiene que devolver el texto.
+#[test]
+fn tras_guardar_se_puede_deshacer() {
+    let emptied = ("uno\r\ndos\r\n", "dG", "");
+    let uniform = ("uno\r\ndos\ntres\r\n", "jdd", "uno\r\ntres\r\n");
+    for (file, keys, saved) in [emptied, uniform] {
+        let dir = note(file);
+        let path = dir.path().join("a.md");
+        let mut session = Session::open(&path);
+        session.keys(&format!("{keys}:w⏎"));
+        assert_eq!(fs::read_to_string(&path).unwrap(), saved);
+        session.workspace.file_changed(&path);
+        session.keys("u:w⏎");
+        assert_eq!(fs::read_to_string(&path).unwrap(), file, "{keys}");
+    }
+}

@@ -106,7 +106,7 @@ const ALIGNED: &str = "| a   | b   |\n| --- | --- |\n| un‸o | dos |";
     "<format>",
     "---\nx: | a |\n‸y: |-|\n---"
 )]
-// un archivo CRLF conserva sus `\r`
+// un archivo con saltos mezclados conserva sus `\r`
 #[case(
     "| a | b |\r\n|-|-|\r\n| un‸o | dos |\r\n",
     "<format>",
