@@ -160,6 +160,8 @@ use rstest_reuse::{self, apply, template};
 #[case("a|bC\ndEf\nghi", "<C-v>jlU", "a|BC\ndEF\nghi")]
 #[case("a|bC\ndEf\nghi\njkl", "<C-v>jlUjj.", "aBC\ndEF\ng|HI\njKL")]
 #[case("a|bC\ndEf", "<C-v>j$U", "a|BC\ndEF")]
+#[case("a|ßb\nxyz", "<C-v>jlU", "a|ẞB\nxYZ")]
+#[case("a|ßb\ncßd", "<C-v>jlUu", "a|ßb\ncßd")]
 // y y p
 #[case("a|bc\ndef\nghi", "<C-v>jly", "a|bc\ndef\nghi")]
 #[case("a|bc\ndef\nghi", "<C-v>jlyP", "a|bcbc\ndefef\nghi")]
