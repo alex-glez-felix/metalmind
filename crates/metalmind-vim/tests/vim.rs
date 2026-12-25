@@ -231,6 +231,16 @@ use rstest_reuse::{self, apply, template};
 #[case("|abcdefgh", "2~.", "ABCD|efgh")]
 #[case("|ab", "yl~p", "Ab|a")]
 #[case("|ab", "d~x", "|b")]
+// ~ con letras cuya mayúscula completa de Unicode son varios caracteres
+#[case("|ßa", "~", "ẞ|a")]
+#[case("|ẞa", "~", "ß|a")]
+#[case("a|ß", "~", "a|ẞ")]
+#[case("|ßßßa", "2~", "ẞẞ|ßa")]
+#[case("|ßaß", "~..", "ẞA|ẞ")]
+#[case("|ßab", "~x", "ẞ|b")]
+#[case("|ßa", "~u", "|ßa")]
+#[case("|ŉa", "~", "ŉ|a")]
+#[case("|ᾳᾼŉİǅa", "5~", "ᾼᾳŉiǄ|a")]
 // c
 #[case("hel|lo world", "cwX<Esc>", "hel|X world")]
 #[case("|foo  bar", "cwX", "X|  bar")]
@@ -979,6 +989,8 @@ fn nvim_oracle(#[case] before: &str, #[case] keys: &str, #[case] after: &str) {
 #[case("|a|bc", "2~", "AB|C")]
 #[case("|a|bc", "~", "A|B|c")]
 #[case("|ab\n|", "~", "A|b\n|")]
+#[case("|ß|ẞa", "~", "ẞ|ß|a")]
+#[case("|ßa |ßb", "2~", "ẞA| ẞ|B")]
 fn multiple_cursors(#[case] before: &str, #[case] keys: &str, #[case] after: &str) {
     assert_eq!(support::run_engine(before, keys).text, after);
 }
