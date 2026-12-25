@@ -1,4 +1,4 @@
-use metalmind_buffer::{Buffer, BufferError, Selection, Selections, Transaction};
+use metalmind_buffer::{Buffer, BufferError, Selection, Selections, Traveled};
 
 use crate::lines::clamp_normal;
 
@@ -22,8 +22,8 @@ impl Travel {
         let restored = match self {
             Self::Undo => repeat(buffer, times, Buffer::undo)?,
             Self::Redo => repeat(buffer, times, Buffer::redo)?,
-            Self::Earlier => buffer.earlier(times)?.map(cursors_before),
-            Self::Later => buffer.later(times)?.map(cursors_before),
+            Self::Earlier => buffer.earlier(times)?.map(|traveled| traveled.selections),
+            Self::Later => buffer.later(times)?.map(|traveled| traveled.selections),
         };
         Ok(restored.map(|restored| {
             restored.map(|selection| Selection::cursor(clamp_normal(buffer, selection.head)))
@@ -36,18 +36,14 @@ impl Travel {
 fn repeat(
     buffer: &mut Buffer,
     times: usize,
-    step: fn(&mut Buffer) -> Result<Option<&Transaction>, BufferError>,
+    step: fn(&mut Buffer) -> Result<Option<Traveled<'_>>, BufferError>,
 ) -> Result<Option<Selections>, BufferError> {
     let mut restored = None;
     for _ in 0..times {
-        let Some(transaction) = step(buffer)? else {
+        let Some(traveled) = step(buffer)? else {
             break;
         };
-        restored = Some(cursors_before(transaction));
+        restored = Some(traveled.selections);
     }
     Ok(restored)
-}
-
-fn cursors_before(transaction: &Transaction) -> Selections {
-    transaction.selections_before().clone()
 }

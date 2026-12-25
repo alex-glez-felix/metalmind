@@ -20,7 +20,7 @@ impl Vim {
     /// edición no cae en el buffer; entonces no se aplica ninguna.
     pub fn apply_edits(&mut self, edits: Vec<Edit>, t: &mut Target<'_>) -> Result<(), VimError> {
         let version = t.buffer.version();
-        t.buffer.begin_transaction(t.selections.clone())?;
+        t.buffer.begin_outside_transaction(t.selections.clone())?;
         self.reset();
         let count = t.buffer.splice_count();
         if let Err(error) = t.buffer.apply(edits) {

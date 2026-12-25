@@ -9,7 +9,7 @@
 
 use metalmind_buffer::{
     Bias, Buffer, BufferError, ByteOffset, Edit, HistorySeq, LineAnchor, Point, Selection,
-    Selections, Splice,
+    Selections, Splice, Traveled,
 };
 use pretty_assertions::assert_eq;
 use proptest::prelude::*;
@@ -237,13 +237,38 @@ fn a_transaction_is_one_undo_step() {
     buffer.commit_transaction(cursor(3)).unwrap();
     assert_eq!(buffer.to_string(), "axybc");
 
-    let undone = buffer.undo().unwrap().unwrap();
+    let undone = buffer.undo().unwrap().unwrap().transaction;
     assert_eq!(undone.selections_before(), &cursor(1));
     assert_eq!(undone.selections_after(), &cursor(3));
     assert_eq!(buffer.to_string(), "abc");
 
     buffer.redo().unwrap().unwrap();
     assert_eq!(buffer.to_string(), "axybc");
+}
+
+/// Al rehacer, lo de antes de las ediciones y lo de después caen en su letra,
+/// y lo de dentro no sale de lo reemplazado.
+#[test]
+fn redo_gives_the_selections_over_the_new_text() {
+    let mut buffer = Buffer::from("ab cd é");
+    let before = [0, 4, 6].map(|offset| Selection::cursor(at(offset)));
+    buffer
+        .begin_transaction(Selections::new(before.to_vec()).unwrap())
+        .unwrap();
+    let edits = vec![Edit::insert(at(0), "ñ\n"), Edit::replace(at(3)..at(5), "ñ")];
+    buffer.apply(edits).unwrap();
+    buffer.commit_transaction(cursor(0)).unwrap();
+    assert_eq!(buffer.to_string(), "ñ\nab ñ é");
+
+    let heads = |traveled: Traveled<'_>| -> Vec<usize> {
+        let selections = traveled.selections;
+        selections
+            .iter()
+            .map(|selection| selection.head.get())
+            .collect()
+    };
+    assert_eq!(heads(buffer.undo().unwrap().unwrap()), [0, 4, 6]);
+    assert_eq!(heads(buffer.redo().unwrap().unwrap()), [0, 6, 9]);
 }
 
 #[test]
@@ -355,7 +380,7 @@ fn earlier_returns_the_last_transaction_it_crossed() {
     }
     assert_eq!(buffer.to_string(), "abc");
     buffer.later(2).unwrap();
-    let crossed = buffer.earlier(1).unwrap().unwrap();
+    let crossed = buffer.earlier(1).unwrap().unwrap().transaction;
     assert_eq!(crossed.selections_before(), &cursor(0));
     assert_eq!(buffer.to_string(), "xabc");
 }
@@ -719,6 +744,40 @@ proptest! {
         for expected in states.iter().skip(1) {
             buffer.redo().unwrap();
             prop_assert_eq!(&buffer.to_string(), expected);
+        }
+    }
+
+    /// Se llegue por donde se llegue, los cursores que da el historial caen
+    /// en una letra, y los que no tocó el cambio, en la misma de antes.
+    #[test]
+    fn traveled_selections_belong_to_the_current_text(
+        text in "[a-zé\n ]{1,40}",
+        cursor_picks in prop::collection::vec(0usize..64, 1..4),
+        moves in prop::collection::vec(arbitrary_move(), 1..40),
+    ) {
+        let mut buffer = Buffer::from(text.as_str());
+        for step in &moves {
+            let traveled = match step {
+                Move::Edit(picks) => {
+                    let text = buffer.to_string();
+                    let bounds = char_boundaries(&text);
+                    let cursors = cursor_picks.iter().map(|pick| Selection::cursor(at(bounds[pick % bounds.len()])));
+                    let cursors = Selections::new(cursors.collect::<Vec<_>>()).unwrap();
+                    let edits = arbitrary_edits(&text, picks);
+                    buffer.begin_transaction(cursors.clone()).unwrap();
+                    buffer.apply(edits).unwrap();
+                    buffer.commit_transaction(cursors).unwrap();
+                    None
+                }
+                Move::Undo => buffer.undo().unwrap(),
+                Move::Redo => buffer.redo().unwrap(),
+                Move::Earlier(steps) => buffer.earlier(*steps).unwrap(),
+                Move::Later(steps) => buffer.later(*steps).unwrap(),
+            };
+            let Some(selections) = traveled.map(|traveled| traveled.selections) else { continue };
+            for selection in selections.iter() {
+                prop_assert!(buffer.is_char_boundary(selection.head), "{selection:?} en {:?}", buffer.to_string());
+            }
         }
     }
 

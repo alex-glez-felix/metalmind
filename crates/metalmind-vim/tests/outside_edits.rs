@@ -37,7 +37,24 @@ fn son_un_solo_paso_de_undo_y_el_cursor_sigue_al_texto() {
     editor.keys("u");
     assert_eq!(editor.cursors(), "#rust y\nmás |#rust\n");
     editor.keys("<C-r>");
-    assert_eq!(editor.text(), "#lenguaje y\nmás #lenguaje\n");
+    assert_eq!(editor.cursors(), "#lenguaje y\nmás |#lenguaje\n");
+}
+
+/// Rehacer un renglón insertado arriba deja el cursor en su texto, y la tecla
+/// siguiente actúa ahí: antes quedaba a mitad de la `é`.
+#[test]
+fn rehacer_deja_el_cursor_en_su_texto() {
+    let mut editor = Editor::new("L1ñ é\n|L2");
+    editor.keys("Az<Esc>");
+    editor
+        .run(|vim, t| vim.apply_edits(vec![replace(0, 0, "V15\n")], t))
+        .unwrap();
+    editor.keys("u");
+    assert_eq!(editor.cursors(), "L1ñ é\nL2|z");
+    editor.keys("<C-r>");
+    assert_eq!(editor.cursors(), "V15\nL1ñ é\nL2|z");
+    editor.keys("1Gdd");
+    assert_eq!(editor.cursors(), "L1|ñ é\nL2z");
 }
 
 /// No es un cambio para `.`: repite lo último que se tecleó.

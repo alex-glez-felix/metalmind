@@ -308,6 +308,12 @@ use rstest_reuse::{self, apply, template};
 #[case("ab\ncd\ne|f", "ddu", "ab\ncd\ne|f")]
 #[case("|abc", "xu<C-r>", "|bc")]
 #[case("ab|c", "xu<C-r>", "a|b")]
+#[case("ña u|no\nb", "Oñ<Esc>u<C-r>", "|ñ\nña uno\nb")]
+#[case("ab\nña u|no", "yyPu<C-r>", "ab\nña u|no\nña uno")]
+#[case("ab\nña u|no", ">>u<C-r>", "ab\n\tña |uno")]
+#[case("ab\nc|d\nef", "ddu<C-r>", "ab\ne|f")]
+#[case("ab\nc|d\nef", "ddu<C-r>dd", "a|b")]
+#[case("ñé\nb\n|c", ":1,2d<CR>u<C-r>", "|c")]
 #[case("|abc", "xxxuu", "|bc")]
 #[case("|abc", "xxx3u", "|abc")]
 #[case("|abc", "xx2u<C-r>", "|bc")]
@@ -996,6 +1002,11 @@ fn nvim_oracle(#[case] before: &str, #[case] keys: &str, #[case] after: &str) {
 #[case("|ab\n|", "~", "A|b\n|")]
 #[case("|ß|ẞa", "~", "ẞ|ß|a")]
 #[case("|ßa |ßb", "2~", "ẞA| ẞ|B")]
+#[case("|ab |cd", "x", "|b |d")]
+#[case("|ab |cd", "xu<C-r>", "|b |d")]
+#[case("|ñb |écd é", "ihé<Esc>u<C-r>", "|héñb |héécd é")]
+#[case("|ab\n|cd\n|ef", "ddu<C-r>", "|")]
+#[case("|ab\n|cd", "Oñ<Esc>u<C-r>", "|ñ\nab\n|ñ\ncd")]
 fn multiple_cursors(#[case] before: &str, #[case] keys: &str, #[case] after: &str) {
     assert_eq!(support::run_engine(before, keys).text, after);
 }
