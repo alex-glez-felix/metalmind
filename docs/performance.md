@@ -138,6 +138,18 @@ Abrir el vault con y sin la [caché en disco](research/03-core-architecture.md) 
 - La caché guarda el contexto de cada link (hasta 80 bytes a cada lado), así que en notas que son casi puros links pesa más que ellas.
 - Reescribirla cuando algo cambió cuesta unos 250 ms con 50 k notas de puros links, en el hilo del vault: no demora la apertura.
 
+Resolver y registrar los links ([#244](https://github.com/alex-glez-felix/metalmind/issues/244)), con la caché al día y 50 k notas de puros links (`abrir_50k_notas_con_cache`), en un servidor virtual x86_64 de 2 hilos con otros procesos corriendo; no es el de la primera tabla. Mediana de 60 aperturas por versión, alternadas, con cronómetros que no viven en el repo:
+
+| Fase de `LinkIndex` | Antes | Después |
+|---|---:|---:|
+| Armar los nombres (`Names`), un hilo | 236 ms | 227 ms |
+| Resolver cada link, un hilo por núcleo | 105 ms | 113 ms |
+| Registrar: `by_key`, `incoming` y `notes` | 240 ms | 133 ms |
+
+- **Registrar armaba en un solo hilo dos índices inversos que no dependen uno del otro.** Ahora `by_key` e `incoming` se arman a la vez. Las otras dos fases no cambiaron: su diferencia es ruido.
+- Con `divan`, mediana de 6 corridas alternadas por versión: `abrir_50k_notas_con_cache`, de 802 a 695 ms (−13 %); `indexar_links` con 50 k, de 550 a 455 ms (−17 %), y con nombres únicos, de 671 a 616 ms (−8 %). Con 5 k notas, abrir no cambia (58 ms).
+- **Lo que no sirvió:** quitar `by_folder` de `Names` y sacar la carpeta de un rango de `all` baja los nombres de 227 a 131 ms, pero sube resolver de 113 a 190 ms, porque cada empate pasa de una búsqueda por hash a una en el árbol. Armar los nombres es ahora la fase más larga.
+
 Un solo escaneo por nota ([#234](https://github.com/alex-glez-felix/metalmind/issues/234)), con `divan`, mismos benchmarks y misma máquina con GPU, mediana de una corrida con otros procesos corriendo. Abrir el vault con el disco caliente baja por lo de [#241](https://github.com/alex-glez-felix/metalmind/issues/241), no por los lotes:
 
 | | Cada índice lee por su cuenta | Una lectura al abrir | También una en cada lote |
