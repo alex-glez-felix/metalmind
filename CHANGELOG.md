@@ -60,7 +60,7 @@ Los cambios que importan a quien usa Metalmind. El formato sigue
 - Modos Normal e Insert, con cursor de bloque o de línea según el modo.
 - Motions `h j k l`, `w W b B e E`, `0 ^ $`, `gg G`, y `f F t T` con `;` y
   `,`, todos con count.
-- Operadores `d c y` (y `dd cc yy`), `x`, `p P` y el registro sin nombre.
+- Operadores `d c y` (y `dd cc yy`), `x`, `~`, `p P` y el registro sin nombre.
 - Text objects `iw aw iW aW`, `i( a(`, `i" a"` e `ip ap`.
 - `u` y `ctrl-r` deshacen y rehacen. El historial es un árbol, como el
   undotree de vim, y `g-` y `g+` lo recorren en orden cronológico.

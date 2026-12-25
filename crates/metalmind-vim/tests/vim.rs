@@ -231,6 +231,11 @@ use rstest_reuse::{self, apply, template};
 #[case("|abcdefgh", "2~.", "ABCD|efgh")]
 #[case("|ab", "yl~p", "Ab|a")]
 #[case("|ab", "d~x", "|b")]
+#[case("a|bc", "~u<C-r>", "a|Bc")]
+#[case("abcde|f\nabcdefgh", "$~j", "abcdeF\nabcde|fgh")]
+#[case("|\nab", ":normal ~jx<CR>", "|\nab")]
+#[case("|ab\n\nab", "qa~jq@a@a", "Ab\n|\nab")]
+#[case("|ab\n\nab", "~j3.j.", "Ab\n\na|B")]
 // ~ con letras cuya mayúscula completa de Unicode son varios caracteres
 #[case("|ßa", "~", "ẞ|a")]
 #[case("|ẞa", "~", "ß|a")]
