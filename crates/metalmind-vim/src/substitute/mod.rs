@@ -8,7 +8,7 @@ use metalmind_buffer::{Buffer, Edit, Selection, Selections};
 
 pub(crate) use replacement::Replacement;
 
-use crate::lines::{first_non_blank, last_char};
+use crate::lines::line_beginning;
 use crate::search::{Case, Pattern, split_at_delimiter};
 use crate::{CommandError, VimError};
 
@@ -175,7 +175,7 @@ pub(crate) fn apply(
     let undo_cursor = Selection::cursor(buffer.line_start(first_changed));
     buffer.begin_transaction(Selections::single(undo_cursor))?;
     buffer.apply(edits)?;
-    let cursor = first_non_blank(buffer, last_changed).min(last_char(buffer, last_changed));
+    let cursor = line_beginning(buffer, last_changed);
     let selections = Selections::single(Selection::cursor(cursor));
     buffer.commit_transaction(selections.clone())?;
     Ok(Some(Applied {

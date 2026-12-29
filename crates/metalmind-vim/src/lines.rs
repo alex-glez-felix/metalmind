@@ -17,6 +17,12 @@ pub(crate) fn first_non_blank(buffer: &Buffer, line: usize) -> ByteOffset {
     offset
 }
 
+/// Donde queda el cursor de Normal al ir al inicio de una línea: su primer no
+/// blanco o, si solo tiene blancos, el último (`beginline` de vim).
+pub(crate) fn line_beginning(buffer: &Buffer, line: usize) -> ByteOffset {
+    first_non_blank(buffer, line).min(last_char(buffer, line))
+}
+
 /// Último carácter de la línea, o su inicio si está vacía.
 pub(crate) fn last_char(buffer: &Buffer, line: usize) -> ByteOffset {
     let start = buffer.line_start(line);

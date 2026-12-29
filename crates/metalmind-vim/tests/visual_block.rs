@@ -194,6 +194,8 @@ use rstest_reuse::{self, apply, template};
 #[case("a|bc\ndef\nghi", "<C-v>jly\"0P", "a|bcbc\ndefef\nghi")]
 #[case("a|bc\ndef\nghi", "<C-v>jl\"ad.", "|\n\nghi")]
 #[case("a|bc\ndef\nghi", "<C-v>jl\".d", "a|bc\ndef\nghi")]
+#[case("a|bc\ndef\nghi", "<C-v>jl\".~", "a|BC\ndEF\nghi")]
+#[case("a|bc\ndef\nghi", "<C-v>jl\".>", "a|\t bc\nd\t ef\nghi")]
 #[case("a|bc\ndef", "qa<C-v>jIX<Esc>q", "a|Xbc\ndXef")]
 #[case(
     "a|bc\ndef\nghi\njkl",
@@ -283,6 +285,11 @@ use rstest_reuse::{self, apply, template};
 #[case("|X\nYz\nabc\nabc", "vjyjjl<C-v>jp", "X\nYz\na|X\nYc\nac")]
 #[case("|X\nYz\nabc\nabc", "Vyjjll<C-v>jP", "X\nYz\nab\n|X\nab")]
 #[case("|X\nYz\nabc\nabc", "Vyjjl<C-v>jP", "X\nYz\n|X\nac\nac")]
+// una línea vacía en el registro también es una línea
+#[case("|\nabc", "yyj$<C-v>p", "\nab\n|")]
+#[case("|\nabc", "yyj$<C-v>P", "\nab\n|")]
+#[case("|\nabc\ndef", "yyj$<C-v>jp", "\nab\nde\n|")]
+#[case("  |  \nabc", "yyjl<C-v>p", "    \nab\n   | ")]
 // > y <
 #[case("ab|cd\nefgh", "<C-v>j>", "ab|\t  cd\nef\t  gh")]
 #[case("ab|cd\nefgh", "<C-v>j2>", "ab|\t\t  cd\nef\t\t  gh")]
@@ -458,6 +465,24 @@ fn nvim_selection(#[case] before: &str, #[case] keys: &str, #[case] after: &str)
 #[case("|abc |abc\nabc abc", "<C-v>jd", "|bc\nbc")]
 fn multiple_cursors(#[case] before: &str, #[case] keys: &str, #[case] after: &str) {
     assert_eq!(support::run_engine(before, keys).text, after);
+}
+
+/// La entrada con que el fuzz target `vim_keys` encontró que pegar una línea
+/// vacía sobre un bloque dejaba el cursor en el fin de línea. No va en la
+/// tabla porque nvim no borra el bloque si el registro no existe.
+#[rstest]
+#[case(
+    "vv<C-v>pVpNv<PasteStart>[\u{f}\u{f}\u{f}\u{f}\u{f}\u{f}'''''''''''''<PasteEnd><C-w><C-v>p",
+    "n"
+)]
+#[case(
+    "vv<C-v>pVpNv<PasteStart>[\u{f}\u{f}\u{f}\u{f}\u{f}\u{f}'''''''''''''<PasteEnd><C-w><C-v>pa",
+    "i"
+)]
+fn the_fuzz_input_that_pasted_an_empty_line(#[case] keys: &str, #[case] mode: &str) {
+    let state = support::run_engine("|", keys);
+    assert_eq!(state.text, "[\u{f}\u{f}\u{f}\u{f}\u{f}\u{f}''''''''''''\n|");
+    assert_eq!(state.mode, mode);
 }
 
 #[test]

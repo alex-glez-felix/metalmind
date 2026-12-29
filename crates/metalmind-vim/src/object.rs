@@ -2,7 +2,7 @@ use metalmind_buffer::{Buffer, ByteOffset, Selection};
 
 use crate::columns::Columns;
 use crate::find::Find;
-use crate::lines::{first_non_blank, is_blank, last_char};
+use crate::lines::{is_blank, line_beginning};
 use crate::mark;
 use crate::markdown::{LazyStyles, ListItem, indent_of};
 use crate::motion::Purpose;
@@ -173,6 +173,5 @@ fn line_start_for(
     if !operator.transforms() {
         return selection.head;
     }
-    let destination = first_non_blank(buffer, last).min(last_char(buffer, last));
-    selection.head.min(destination)
+    selection.head.min(line_beginning(buffer, last))
 }

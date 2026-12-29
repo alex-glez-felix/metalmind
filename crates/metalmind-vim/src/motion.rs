@@ -3,7 +3,7 @@ use metalmind_buffer::{Buffer, ByteOffset, Goal, Selection};
 use crate::Operator;
 use crate::columns::Columns;
 use crate::cursor::Cursor;
-use crate::lines::{Want, first_non_blank, is_blank, last_char};
+use crate::lines::{Want, is_blank, last_char, line_beginning};
 use crate::markdown::{self, LazyStyles};
 use crate::matching;
 use crate::scroll::Place;
@@ -152,8 +152,7 @@ impl Motion {
             }
             Self::LineStart => Destination::new(buffer.line_start(line), SpanKind::Exclusive),
             Self::FirstNonBlank => {
-                let offset = first_non_blank(buffer, line).min(last_char(buffer, line));
-                Destination::new(offset, SpanKind::Exclusive)
+                Destination::new(line_beginning(buffer, line), SpanKind::Exclusive)
             }
             Self::LineEnd => line_end(buffer, line, times, purpose)?,
             Self::DocumentStart => vertical(

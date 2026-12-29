@@ -295,6 +295,16 @@ use rstest_reuse::{self, apply, template};
 #[case("|  ab\ncd", "yyjp", "  ab\ncd\n  |ab")]
 #[case("he|llo", "xp", "hel|lo")]
 #[case("|ab\ncd", "ddp", "cd\n|ab")]
+// una línea vacía en el registro también es una línea
+#[case("|\nabc", "yyp", "\n|\nabc")]
+#[case("|\nabc", "yyP", "|\n\nabc")]
+#[case("|\nabc", "yyj$p", "\nabc\n|")]
+#[case("a|b\n\ncd", "jddp", "ab\ncd\n|")]
+#[case("a|b\n\ncd", "jddP", "ab\n|\ncd")]
+// si lo pegado por líneas solo tiene blancos, el cursor va al último
+#[case("  |  \nabc", "yyp", "    \n   | \nabc")]
+#[case("  |  \nabc", "yyP", "   | \n    \nabc")]
+#[case("\t|\nabc", "yy2p", "\t\n|\t\n\t\nabc")]
 #[case("|abc", "x2P", "a|abc")]
 #[case("a|b", "p", "a|b")]
 #[case("|b\nac", "v$ojyp", "|b\na\nac")]
@@ -789,6 +799,15 @@ use rstest_reuse::{self, apply, template};
 #[case("|abc", "\".yy\"0p", "|abc")]
 #[case("|abc def", "\"/p", "|abc def")]
 #[case("|abc", "\".x", "|abc")]
+// lo que no se puede guardar no se borra, pero el cursor va a su inicio
+#[case("abc |def", "\".db", "|abc def")]
+#[case("abc d|ef", "\".diw", "abc |def")]
+#[case("abc d|ef", "\".yiw", "abc |def")]
+#[case("ab|c\ndef", "j\".dk", "ab|c\ndef")]
+#[case("ab|c\ndef", "\".dj", "ab|c\ndef")]
+// lo que no toca el registro no lo mira
+#[case("abc d|ef", "\".g~iw", "abc |DEF")]
+#[case("abc d|ef", "\".>>", "|\tabc def")]
 // ". pega lo último insertado tecleándolo de nuevo
 #[case("|abc", "ihola<Esc>\".p", "holahol|aabc")]
 #[case("|abc", "ihola<Esc>$\".P", "holaabhol|ac")]
@@ -1003,6 +1022,10 @@ fn nvim_oracle(#[case] before: &str, #[case] keys: &str, #[case] after: &str) {
 #[case("|ab\n|cd", "o", "ab\n|\ncd\n|")]
 #[case("|ab\n|cd", "ddu", "|ab\n|cd")]
 #[case("|ab\n|cd", "yyp", "ab\n|ab\ncd\ncd\n|ab\ncd")]
+// donde `j` falla, el cursor sigue a su carácter si otro corrió su línea
+#[case("|ab\nc|d", ">j", "|\tab\n\tc|d")]
+#[case("|ab\nñ|d", ">j", "|\tab\n\tñ|d")]
+#[case("|\tab\n\t|\t", "<lt>j", "a|b\n|\t")]
 #[case("f|oo b|ar", "ciwX<Esc>", "|X |X")]
 #[case("|ab\n|cd", "2ix<Esc>", "x|xab\nx|xcd")]
 #[case("|ab\n|cd", "x.", "|\n|")]
