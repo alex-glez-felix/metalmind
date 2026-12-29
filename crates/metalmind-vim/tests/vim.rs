@@ -1013,6 +1013,10 @@ fn nvim_oracle(#[case] before: &str, #[case] keys: &str, #[case] after: &str) {
 #[case("|ab\n|cd", "o", "ab\n|\ncd\n|")]
 #[case("|ab\n|cd", "ddu", "|ab\n|cd")]
 #[case("|ab\n|cd", "yyp", "ab\n|ab\ncd\ncd\n|ab\ncd")]
+// donde `j` falla, el cursor sigue a su carácter si otro corrió su línea
+#[case("|ab\nc|d", ">j", "|\tab\n\tc|d")]
+#[case("|ab\nñ|d", ">j", "|\tab\n\tñ|d")]
+#[case("|\tab\n\t|\t", "<lt>j", "a|b\n|\t")]
 #[case("f|oo b|ar", "ciwX<Esc>", "|X |X")]
 #[case("|ab\n|cd", "2ix<Esc>", "x|xab\nx|xcd")]
 #[case("|ab\n|cd", "x.", "|\n|")]

@@ -4,12 +4,12 @@
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
-use metalmind_buffer::{Buffer, Edit, PerSelection, Selection};
+use metalmind_buffer::{Bias, Buffer, Edit, EditMap, PerSelection, Selection};
 
 use crate::VimError;
 use crate::columns::Columns;
 use crate::indent::{self, Indent, Shift, leading_blanks};
-use crate::lines::Want;
+use crate::lines::{Want, clamp_normal};
 use crate::operator::{Operand, Outcome};
 use crate::span::{Extent, Region};
 
@@ -50,8 +50,8 @@ pub(crate) fn apply(
         })
         .collect();
     buffer.begin_transaction(steps.to_selections(|step| step.before))?;
-    buffer.apply(edits)?;
-    let selections = steps.to_selections(|step| step.after(buffer, columns));
+    let map = buffer.apply(edits)?;
+    let selections = steps.to_selections(|step| step.after(buffer, &map, columns));
     buffer.commit_transaction(selections.clone())?;
     Ok(Outcome::Applied {
         selections,
@@ -104,11 +104,13 @@ impl Step {
         }
     }
 
-    fn after(&self, buffer: &Buffer, columns: Columns) -> Selection {
-        match &self.lines {
-            Some(lines) => Selection::cursor(self.want.offset_on(buffer, *lines.start(), columns)),
-            None => self.before,
+    fn after(&self, buffer: &Buffer, map: &EditMap, columns: Columns) -> Selection {
+        if let Some(lines) = &self.lines {
+            return Selection::cursor(self.want.offset_on(buffer, *lines.start(), columns));
         }
+        // Otra selección pudo correr su línea: sigue sobre su carácter.
+        let head = map.map(self.before.head, Bias::After);
+        Selection::cursor(clamp_normal(buffer, head)).with_goal(self.before.goal)
     }
 }
 
