@@ -58,9 +58,7 @@ impl Vim {
         if self.mode != Mode::Insert {
             return Ok(());
         }
-        for typed in &dot.typed {
-            self.type_in_insert(typed, t)?;
-        }
+        self.retype(&dot.typed, t)?;
         self.finish_insert(t)
     }
 }

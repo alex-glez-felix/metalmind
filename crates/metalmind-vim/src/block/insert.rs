@@ -34,6 +34,8 @@ pub(crate) struct Pending {
     /// El byte de la esquina del bloque en la primera línea, donde vuelve
     /// el cursor.
     corner: usize,
+    /// El byte de la primera línea donde se escribe, antes del relleno de `A`.
+    at: usize,
 }
 
 /// Dónde empieza Insert y los espacios que `A` agrega ahí antes si la
@@ -42,13 +44,6 @@ pub(crate) struct Start {
     pub pending: Pending,
     pub at: ByteOffset,
     pub padding: Option<Edit>,
-}
-
-/// Lo que se repite en las demás líneas al salir de Insert, y dónde queda
-/// el cursor si cambia.
-pub(crate) struct Finish {
-    pub edits: Vec<Edit>,
-    pub cursor: Option<ByteOffset>,
 }
 
 impl Pending {
@@ -84,6 +79,7 @@ impl Pending {
             piece,
             pre_textlen,
             corner,
+            at,
         };
         Start {
             pending,
@@ -119,6 +115,7 @@ impl Pending {
             piece,
             pre_textlen: text.len(),
             corner,
+            at,
         };
         Start {
             pending,
@@ -133,6 +130,14 @@ impl Pending {
 
     pub fn first_line(&self) -> usize {
         self.block.first
+    }
+
+    pub fn at(&self) -> usize {
+        self.at
+    }
+
+    pub fn line_count(&self) -> usize {
+        self.block.lines().count()
     }
 
     /// Lo escrito hasta ahora en la primera línea, como lo mide
@@ -159,15 +164,19 @@ impl Pending {
         }
     }
 
-    /// Repite en las demás líneas lo escrito en la primera; `None` si no se
-    /// escribió nada o se borró de más.
-    pub fn finish(&self, buffer: &Buffer, columns: Columns) -> Option<Finish> {
+    /// Repite en las demás líneas lo escrito en `text`, la primera, y dice a
+    /// qué byte de ella vuelve el cursor, si vuelve; `None` si no se escribió
+    /// nada o se borró de más.
+    pub fn finish(
+        &self,
+        buffer: &Buffer,
+        text: &str,
+        columns: Columns,
+    ) -> Option<(Vec<Edit>, Option<usize>)> {
         if self.insertion == Insertion::Change && self.block.first == self.block.last {
             return None;
         }
-        let text = buffer.line_text(self.block.first);
-        let line_start = buffer.line_start(self.block.first);
-        let (start, inserted) = self.written_in(&text, columns)?;
+        let (start, inserted) = self.written_in(text, columns)?;
         let inserted = text
             .get(start..start + inserted)
             .filter(|s| !s.is_empty())?;
@@ -175,8 +184,8 @@ impl Pending {
             Insertion::Change => self.change_lines(buffer, inserted, columns),
             Insertion::Insert | Insertion::Append => self.insert_lines(buffer, inserted, columns),
         };
-        let cursor = (self.insertion != Insertion::Change).then(|| line_start + self.corner);
-        Some(Finish { edits, cursor })
+        let corner = (self.insertion != Insertion::Change).then_some(self.corner);
+        Some((edits, corner))
     }
 
     /// Dónde empieza lo escrito con `I` o `A` en la primera línea y cuántos

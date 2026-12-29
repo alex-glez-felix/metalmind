@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use super::Vim;
 use crate::Target;
+use crate::limit::MAX_STEPS;
 use crate::register::{Clipboard, RegisterName};
 use crate::{CommandError, Key, KeyOutcome, VimError, macros};
 
@@ -25,10 +26,6 @@ pub(super) enum Replay {
     CommandLine,
 }
 
-/// Vim corta con `ctrl-c` una macro que se llama a sí misma sin fallar
-/// nunca; aquí no hay cómo interrumpirla, así que se corta al llegar a esto.
-const MAX_PLAYED_KEYS: usize = 1 << 20;
-
 /// Teclas por reproducir, como el typebuf de vim: `@a` mete las de `"a`
 /// al principio, así que una macro que se llama a sí misma no crece la pila.
 /// Las repeticiones de `{count}@a` no se copian: un count enorme no ocupa
@@ -39,6 +36,8 @@ pub(super) struct Playback {
     /// Teclas reproducidas desde la tecla que empezó la macro, también entre
     /// las pausas para un comando del host.
     played: usize,
+    /// Lo que creció el texto hasta la última de esas pausas.
+    grown: usize,
 }
 
 /// Las teclas de una macro, `times` veces, desde `next`.
@@ -202,6 +201,9 @@ impl Vim {
         if self.playback.is_empty() {
             return Ok(None);
         }
+        // El host pudo cambiar el texto o el buffer: solo cuenta lo de la macro.
+        self.len_before = t.buffer.len().get();
+        self.grown_before = self.playback.grown;
         t.buffer.begin_undo_group();
         let played = self.play(t);
         t.buffer.end_undo_group();
@@ -238,10 +240,15 @@ impl Vim {
         let mut for_host = None;
         while let Some(key) = self.playback.pop_front() {
             let outcome = self.process(key, t)?;
-            if self.playback.played >= MAX_PLAYED_KEYS {
+            // Vim corta con `ctrl-c` una macro que se llama a sí misma sin
+            // fallar nunca; aquí no hay cómo interrumpirla.
+            let too_long = self.outgrew(t.buffer);
+            if self.playback.played >= MAX_STEPS || too_long {
                 self.playback.clear();
+                self.finish_incomplete(t)?;
             }
             if matches!(outcome, KeyOutcome::Dispatch(_) | KeyOutcome::SwitchFile(_)) {
+                self.playback.grown = self.grown(t.buffer);
                 return Ok(Some(outcome));
             }
             if !matches!(
@@ -252,6 +259,9 @@ impl Vim {
                     | KeyOutcome::Unbound
             ) {
                 for_host = Some(outcome);
+            }
+            if too_long {
+                for_host = Some(KeyOutcome::InvalidCommand(CommandError::TextTooLong));
             }
             if self.failed {
                 self.playback.clear();

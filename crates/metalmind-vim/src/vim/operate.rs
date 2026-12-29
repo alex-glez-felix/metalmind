@@ -7,7 +7,7 @@ use super::Vim;
 use super::block::put_block;
 use crate::Target;
 use crate::dot::{Change, Dot, MarkJump, Subject};
-use crate::insert;
+use crate::insert::{self, Typed};
 use crate::markdown::LazyStyles;
 use crate::object::Object;
 use crate::operator::{Operand, Outcome};
@@ -148,7 +148,7 @@ impl Vim {
         }
         let dot = Dot::new(Change::Operate(operator, subject), count, register);
         match operator {
-            Operator::Change => self.start_insert(dot),
+            Operator::Change => self.start_insert(dot, t.buffer.len().get()),
             Operator::Yank => {}
             _ => self.last_change = Some(dot),
         }
@@ -195,7 +195,7 @@ impl Vim {
 
     /// `".p` y `".P` vuelven a teclear lo último insertado, como `a` o `i`
     /// seguido del texto y `<Esc>` (`stuff_inserted` de vim): `.` repite
-    /// esa pasada por Insert.
+    /// esa pasada por Insert. Si el count pide demasiado, queda una vez.
     fn reinsert(
         &mut self,
         side: PasteSide,
@@ -214,13 +214,28 @@ impl Vim {
         t.buffer.begin_transaction(t.selections.clone())?;
         *t.selections = insert::insertion_points(t.buffer, t.selections, at);
         let change = Change::Insert { at, list: false };
-        self.start_insert(Dot::new(change, None, None));
-        for _ in 0..count.unwrap_or(1) {
-            for piece in &typed {
-                self.type_in_insert(piece, t)?;
+        self.start_insert(Dot::new(change, None, None), t.buffer.len().get());
+        self.retype(&typed, t)?;
+        let cursors = t.selections.iter().len();
+        let times = count.unwrap_or(1);
+        let fits = match &self.insert {
+            Some(session) => session.check_repeats(t.buffer, times, cursors, cursors),
+            None => Ok(()),
+        };
+        if fits.is_ok() {
+            for _ in 1..times {
+                self.retype(&typed, t)?;
             }
         }
-        self.finish_insert(t)
+        self.finish_insert(t)?;
+        fits
+    }
+
+    pub(super) fn retype(&mut self, typed: &[Typed], t: &mut Target<'_>) -> Result<(), VimError> {
+        for piece in typed {
+            self.type_in_insert(piece, t)?;
+        }
+        Ok(())
     }
 
     pub(super) fn travel(&mut self, travel: Travel, t: &mut Target<'_>) -> Result<(), VimError> {

@@ -3,6 +3,7 @@ use metalmind_syntax::Step;
 
 use crate::columns::Columns;
 use crate::dot::{BlockChange, Change, Dot};
+use crate::limit::{check_growth, check_list_items, check_steps};
 use crate::lines::{clamp_normal, first_non_blank};
 use crate::markdown::{
     After, LazyStyles, Move, Newline, align_tables, opened_item, renumber_items,
@@ -292,15 +293,18 @@ impl Typed {
 #[derive(Debug)]
 pub(crate) struct Session {
     dot: Dot,
+    /// Lo que medía el texto antes de empezar, sin la línea que abrió `o`.
+    len_before: usize,
     /// Tras mover el cursor por fuera, el count ya no repite nada y lo que se
     /// teclee empieza otro cambio, como un `i` ahí (`stop_arrow` de vim).
     cursor_moved: bool,
 }
 
 impl Session {
-    pub(crate) fn new(dot: Dot) -> Self {
+    pub(crate) fn new(dot: Dot, len_before: usize) -> Self {
         Self {
             dot,
+            len_before,
             cursor_moved: false,
         }
     }
@@ -321,16 +325,50 @@ impl Session {
         self.cursor_moved = true;
     }
 
+    /// Si repetir lo tecleado hasta `times` veces cabe, cuando cada cursor lo
+    /// deja en `copies / cursors` líneas. Lo que ocupa se mide en el texto:
+    /// un salto de línea también copia el marcador de una lista.
+    pub(crate) fn check_repeats(
+        &self,
+        buffer: &Buffer,
+        times: usize,
+        cursors: usize,
+        copies: usize,
+    ) -> Result<(), VimError> {
+        let grown = buffer.len().get().saturating_sub(self.len_before);
+        check_steps(self.dot.typed.len().max(1) * copies, times)?;
+        check_list_items(self.items_opened(), times, cursors, buffer.line_count())?;
+        check_growth(grown.div_ceil(cursors) * copies, times)
+    }
+
+    /// Cuántos ítems de lista abre cada repetición.
+    fn items_opened(&self) -> usize {
+        let opening = matches!(
+            self.dot.change,
+            Change::Insert {
+                at: InsertAt::LineBelow | InsertAt::LineAbove,
+                list: true
+            }
+        );
+        let typed = self.dot.typed.iter();
+        usize::from(opening)
+            + typed
+                .filter(|typed| matches!(typed, Typed::Newline { list: true }))
+                .count()
+    }
+
     /// Lo que el count pide repetir al salir con `<Esc>`. Las repeticiones de
     /// `o` y `O` abren cada una su línea debajo de la anterior (en una
     /// lista, otro ítem aunque el anterior quedara vacío); las de `I` y `A`
-    /// en un bloque van seguidas en la primera línea.
+    /// en un bloque van seguidas en la primera línea, y al salir se copian a
+    /// las demás: cada una queda en `copies` lugares.
     pub(crate) fn replay(
         &self,
         buffer: &mut Buffer,
         selections: &Selections,
         typing: Typing,
         doc: &mut DocState,
+        copies: usize,
     ) -> Result<Selections, VimError> {
         let mut selections = selections.clone();
         let (opens_line, list) = match (&self.dot.change, self.cursor_moved) {
@@ -342,7 +380,9 @@ impl Session {
             _ => return Ok(selections),
         };
         let opening = typing.lists_if(list);
-        for _ in 1..self.dot.count.unwrap_or(1) {
+        let times = self.dot.count.unwrap_or(1);
+        self.check_repeats(buffer, times, selections.iter().len(), copies)?;
+        for _ in 1..times {
             if opens_line {
                 (selections, _) = newline(buffer, &selections, opening, false, doc)?;
             }
@@ -360,12 +400,13 @@ impl Session {
 
 /// Al salir de Insert el cursor queda sobre el último carácter escrito.
 pub(crate) fn left_of_cursors(buffer: &Buffer, selections: &Selections) -> Selections {
-    selections.map(|selection| {
-        let line_start = buffer.line_start(buffer.line_of(selection.head));
-        if selection.head > line_start {
-            Selection::cursor(buffer.prev_boundary(selection.head))
-        } else {
-            *selection
-        }
-    })
+    selections.map(|selection| Selection::cursor(left_of(buffer, selection.head)))
+}
+
+pub(crate) fn left_of(buffer: &Buffer, head: ByteOffset) -> ByteOffset {
+    if head > buffer.line_start(buffer.line_of(head)) {
+        buffer.prev_boundary(head)
+    } else {
+        head
+    }
 }

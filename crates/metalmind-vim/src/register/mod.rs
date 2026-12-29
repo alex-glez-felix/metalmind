@@ -58,6 +58,22 @@ impl Register {
         self.shape == Shape::Chars && self.text.is_empty()
     }
 
+    /// Si sobre un bloque se pega en cada una de sus líneas
+    /// (`blockwise-put`).
+    pub fn goes_in_each_line(&self) -> bool {
+        self.shape == Shape::Chars && !self.text.contains('\n')
+    }
+
+    /// Lo que ocupa pegarlo una vez, contando el salto de línea o, en un
+    /// bloque, lo que rellena cada línea.
+    pub fn pasted_len(&self) -> usize {
+        match self.shape {
+            Shape::Chars => self.text.len(),
+            Shape::Lines => self.text.len() + 1,
+            Shape::Block { width } => self.text.len() + self.text.split('\n').count() * (width + 1),
+        }
+    }
+
     /// Con varias selecciones, cada trozo va en su propia línea.
     pub fn from_regions<'a>(
         buffer: &Buffer,

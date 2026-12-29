@@ -4,6 +4,7 @@ use metalmind_buffer::{
     Bias, Buffer, ByteOffset, Edit, EditMap, PerSelection, Selection, Selections,
 };
 
+use crate::limit::check_growth;
 use crate::lines::{clamp_normal, line_beginning};
 use crate::operator::content;
 use crate::register::Register;
@@ -23,6 +24,7 @@ pub(crate) fn paste(
     if register.is_empty() {
         return Ok(selections.clone());
     }
+    check_growth(register.pasted_len() * selections.iter().len(), count)?;
     buffer.begin_transaction(selections.clone())?;
     let after = put(buffer, selections, register, |_| side, count)?;
     buffer.commit_transaction(after.clone())?;
@@ -64,8 +66,12 @@ pub(crate) fn put(
 }
 
 fn repeated(register: &Register, count: usize, linewise: bool) -> String {
-    let separator = if linewise { "\n" } else { "" };
-    vec![register.text.as_str(); count].join(separator)
+    if !linewise {
+        return register.text.repeat(count);
+    }
+    let mut lines = format!("{}\n", register.text).repeat(count);
+    lines.pop();
+    lines
 }
 
 fn insertion_point(
@@ -115,6 +121,11 @@ pub(crate) fn replace(
     register: &Register,
     count: usize,
 ) -> Result<Selections, VimError> {
+    let bytes = targets.iter().map(|target| match target.region {
+        Region::Lines { .. } => register.text.len() + 1,
+        Region::Chars(_) => register.pasted_len(),
+    });
+    check_growth(bytes.sum(), count)?;
     let replacements = targets.map(|target| Replacement::new(buffer, target, register, count));
     buffer.begin_transaction(targets.to_selections(|target| Selection::cursor(target.start)))?;
     let map = buffer.apply(without_overlaps(&replacements))?;

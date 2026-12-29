@@ -39,12 +39,16 @@ pub(crate) struct Query {
 
 impl Query {
     /// La `times`-ésima coincidencia desde `from`; `None` si no hay ninguna.
+    /// Al volver a una coincidencia ya vista, las vueltas enteras que faltan
+    /// se saltan: `seen` se mueve cada vez más lejos (el método de Brent).
     pub fn find(&self, buffer: &Buffer, from: ByteOffset, times: usize) -> Option<Hit> {
         let mut hit = Hit {
             offset: from,
             wrapped: None,
         };
-        for _ in 0..times.max(1) {
+        let mut remaining = times.max(1);
+        let (mut seen, mut since, mut reach) = (None, 0, 1);
+        while remaining > 0 {
             let next = if self.backward {
                 self.pattern.backward_from(buffer, hit.offset)
             } else {
@@ -54,6 +58,13 @@ impl Query {
                 offset: next.offset,
                 wrapped: hit.wrapped.or(next.wrapped),
             };
+            remaining -= 1;
+            since += 1;
+            if seen == Some(hit.offset) {
+                remaining %= since;
+            } else if since == reach {
+                (seen, since, reach) = (Some(hit.offset), 0, reach * 2);
+            }
         }
         Some(hit)
     }

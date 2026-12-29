@@ -57,6 +57,9 @@ impl Vim {
             });
             notice = self.normal_once(keys, t)?.or(notice);
             goal = t.selections.primary().goal;
+            if self.outgrew(t.buffer) {
+                return Ok(Some(KeyOutcome::InvalidCommand(CommandError::TextTooLong)));
+            }
         }
         Ok(notice)
     }
@@ -70,9 +73,7 @@ impl Vim {
         t: &mut Target<'_>,
     ) -> Result<Option<KeyOutcome>, VimError> {
         let notice = self.play_isolated(keys, t)?;
-        while self.is_incomplete() {
-            self.process(Key::Escape, t)?;
-        }
+        self.finish_incomplete(t)?;
         self.failed = false;
         Ok(notice.map(|notice| match notice {
             KeyOutcome::Dispatch(invocation) => KeyOutcome::InvalidCommand(
@@ -81,6 +82,14 @@ impl Vim {
             KeyOutcome::SwitchFile(_) => KeyOutcome::InvalidCommand(CommandError::FileSwitchInside),
             notice => notice,
         }))
+    }
+
+    /// Termina lo que quedó a medias como con `<Esc>`.
+    pub(in crate::vim) fn finish_incomplete(&mut self, t: &mut Target<'_>) -> Result<(), VimError> {
+        while self.is_incomplete() {
+            self.process(Key::Escape, t)?;
+        }
+        Ok(())
     }
 
     /// Si a lo tecleado le falta algo para ser un comando completo.

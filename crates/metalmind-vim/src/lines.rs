@@ -48,7 +48,13 @@ pub(crate) fn clamp_normal(buffer: &Buffer, offset: ByteOffset) -> ByteOffset {
 /// El byte `column` de `line`, sin pasar de su fin ni quedar a mitad de un
 /// carácter, como `check_cursor_col` de vim tras cambiar de línea.
 pub(crate) fn at_byte_column(buffer: &Buffer, line: usize, column: usize) -> ByteOffset {
-    let mut at = (buffer.line_start(line) + column).min(buffer.line_end(line));
+    let at = (buffer.line_start(line) + column).min(buffer.line_end(line));
+    char_start(buffer, at)
+}
+
+/// El inicio del carácter donde está `offset`, sin pasar del fin del texto.
+pub(crate) fn char_start(buffer: &Buffer, offset: ByteOffset) -> ByteOffset {
+    let mut at = offset.min(buffer.len());
     while !buffer.is_char_boundary(at) {
         at = at.saturating_sub(1);
     }

@@ -14,6 +14,7 @@ use crate::block::{self, Block, BlockEdit, BlockSize};
 use crate::columns::Columns;
 use crate::dot::{BlockChange, Change, Dot};
 use crate::indent::Shift;
+use crate::limit::Growth;
 use crate::lines::{at_byte_column, clamp_normal};
 use crate::register::{Register, RegisterName, Shape, Write};
 use crate::transform::Transform;
@@ -173,6 +174,11 @@ impl Vim {
         } = operation;
         let shift = operator.shift().unwrap_or(Shift::Right);
         let columns = t.pane.viewport.columns();
+        let levels = count.unwrap_or(1);
+        if shift == Shift::Right {
+            self.indent.check_levels(levels, columns)?;
+        }
+        let mut growth = Growth::repeating(levels);
         let corners: Vec<usize> = blocks
             .iter()
             .map(|block| {
@@ -182,16 +188,10 @@ impl Vim {
         let plans: Vec<_> = blocks
             .iter()
             .map(|block| {
-                block::shift(
-                    t.buffer,
-                    block,
-                    shift,
-                    count.unwrap_or(1),
-                    columns,
-                    self.indent,
-                )
+                let indent = self.indent;
+                block::shift(t.buffer, block, shift, levels, columns, indent, &mut growth)
             })
-            .collect();
+            .collect::<Result<_, _>>()?;
         t.buffer
             .begin_transaction(at_corners(blocks, t.buffer, t.pane.viewport.columns()))?;
         let (line_starts, _) = block::apply(t.buffer, &plans)?;

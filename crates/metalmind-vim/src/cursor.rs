@@ -3,7 +3,7 @@
 
 use metalmind_buffer::{Buffer, ByteOffset};
 
-use crate::lines::is_blank;
+use crate::lines::{char_start, is_blank};
 
 /// Resultado de un paso, con el mismo significado que `inc()`/`dec()` de vim.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,8 +51,13 @@ pub(crate) struct Cursor<'a> {
 }
 
 impl<'a> Cursor<'a> {
+    /// Desde el inicio del carácter donde está `offset`: a media letra ningún
+    /// paso avanzaría, y quien camina hasta un borde no terminaría.
     pub fn new(buffer: &'a Buffer, offset: ByteOffset) -> Self {
-        Self { buffer, offset }
+        Self {
+            buffer,
+            offset: char_start(buffer, offset),
+        }
     }
 
     pub fn line(&self) -> usize {
