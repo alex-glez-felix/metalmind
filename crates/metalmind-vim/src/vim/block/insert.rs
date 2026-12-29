@@ -1,14 +1,14 @@
 //! `I`, `A` y `c` sobre un bloque: se escribe en la primera línea de cada
 //! uno y, al salir de Insert con `<Esc>`, lo escrito se copia a las demás.
 
-use metalmind_buffer::{Bias, ByteOffset, PerSelection, Selection, Selections};
+use metalmind_buffer::{Bias, Buffer, ByteOffset, PerSelection, Selection, Selections};
 
-use super::{Vim, at_corners, corners, primary_size};
+use super::{Vim, at_corners, corners, cursors_at, primary_size};
 use crate::Target;
 use crate::VimError;
-use crate::block::{self, Block, BlockEdit, Insertion, Pending};
+use crate::block::{self, Block, BlockEdit, Pending, Writers};
 use crate::dot::{BlockChange, Change, Dot};
-use crate::insert::left_of_cursors;
+use crate::insert::left_of;
 use crate::lines::clamp_normal;
 
 impl Vim {
@@ -26,49 +26,37 @@ impl Vim {
 
     /// Al salir de Insert con `<Esc>`, lo escrito en la primera línea de cada
     /// bloque se repite en las demás. Devuelve dónde quedan los cursores si
-    /// `I` o `A` los llevan a la esquina del bloque. Como vim, no repite nada
-    /// si el cursor dejó la primera línea tras `I` o `A`.
+    /// `I` o `A` los llevan a la esquina del bloque.
     pub(in crate::vim) fn replicate_in_block(
         &mut self,
         t: &mut Target<'_>,
     ) -> Result<Option<Selections>, VimError> {
-        let Some(pending) = self.block_insert.take() else {
+        let columns = t.pane.viewport.columns();
+        let Some(finishes) = self
+            .block_insert
+            .take()
+            .and_then(|writers| writers.finish(t.buffer, t.selections, columns))
+        else {
             return Ok(None);
         };
-        if pending.len() != t.selections.iter().len() {
-            return Ok(None);
-        }
-        let columns = t.pane.viewport.columns();
-        let finishes: Vec<_> = pending
-            .iter()
+        let returns = finishes.iter().any(|finish| finish.cursor.is_some());
+        let (edits, cursors): (Vec<_>, Vec<_>) = finishes
+            .into_iter()
             .zip(t.selections.iter())
-            .map(|(pending, selection)| {
-                let stayed = t.buffer.line_of(selection.head) == pending.first_line();
-                let moved_off = pending.insertion() != Insertion::Change && !stayed;
-                (!moved_off)
-                    .then(|| pending.finish(t.buffer, columns))
-                    .flatten()
+            .map(|(finish, selection)| {
+                let left = || left_of(t.buffer, selection.head);
+                (finish.edits, finish.cursor.unwrap_or_else(left))
             })
-            .collect();
-        let edits = finishes
-            .iter()
-            .flatten()
-            .flat_map(|finish| finish.edits.iter().cloned());
+            .unzip();
+        let edits = edits.into_iter().flatten();
         let map = t.buffer.apply(block::without_overlaps(edits))?;
-        let mut corners = finishes
-            .iter()
-            .map(|finish| finish.as_ref().and_then(|finish| finish.cursor));
-        if corners.clone().all(|corner| corner.is_none()) {
+        if !returns {
             return Ok(None);
         }
-        let left = left_of_cursors(t.buffer, t.selections);
-        Ok(Some(left.map(|selection| {
-            let cursor = match corners.next().flatten() {
-                Some(corner) => clamp_normal(t.buffer, map.map(corner, Bias::Before)),
-                None => map.map(selection.head, Bias::Before),
-            };
-            Selection::cursor(cursor)
-        })))
+        let cursors = cursors
+            .into_iter()
+            .map(|cursor| map.map(cursor, Bias::Before));
+        Ok(cursors_at(t.buffer, cursors.collect()))
     }
 
     pub(super) fn start_block_insert(
@@ -87,7 +75,7 @@ impl Vim {
         let map = t.buffer.apply(block::without_overlaps(paddings))?;
         let starts = starts
             .iter()
-            .map(|start| (map.map(start.at, Bias::After), start.pending));
+            .map(|start| (map.map(start.at, Bias::After), start.pending.clone()));
         let change = Change::Block(BlockChange::Insert { append }, primary_size(blocks));
         self.enter_block_insert(starts, Dot::new(change, count, None), t);
         Ok(())
@@ -112,11 +100,19 @@ impl Vim {
             .collect();
         t.buffer
             .begin_transaction(at_corners(blocks, t.buffer, t.pane.viewport.columns()))?;
-        let (cursors, _) = block::apply(t.buffer, &plans)?;
+        let column_of = |buffer: &Buffer, offset: ByteOffset| {
+            offset.get() - buffer.line_start(buffer.line_of(offset)).get()
+        };
+        let columns_before: Vec<usize> = plans.iter().map(|p| column_of(t.buffer, p.at)).collect();
+        let (cursors, map) = block::apply(t.buffer, &plans)?;
         let starts: Vec<_> = blocks
             .iter()
             .zip(cursors.into_iter().zip(corners))
-            .map(|(block, (cursor, corner))| {
+            .zip(plans.iter().zip(columns_before))
+            .map(|((block, (cursor, corner)), (plan, column))| {
+                // Lo que otro bloque borró antes en la misma línea corre la esquina.
+                let now = column_of(t.buffer, map.map(plan.at, Bias::Before));
+                let corner = corner.saturating_sub(column.saturating_sub(now));
                 let cursor = clamp_normal(t.buffer, cursor);
                 let start = Pending::change(t.buffer, *block, cursor, corner, columns);
                 (start.at, start.pending)
@@ -133,11 +129,10 @@ impl Vim {
         dot: Dot,
         t: &mut Target<'_>,
     ) {
-        let (cursors, pending): (Vec<_>, Vec<_>) = starts.into_iter().unzip();
-        if let Some(entered) = Selections::new(cursors.into_iter().map(Selection::cursor)) {
-            *t.selections = entered;
-        }
-        self.block_insert = Some(pending);
+        self.block_insert = Writers::new(starts).map(|(cursors, writers)| {
+            *t.selections = cursors;
+            writers
+        });
         self.start_insert(dot);
     }
 }

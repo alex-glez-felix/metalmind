@@ -360,12 +360,13 @@ impl Session {
 
 /// Al salir de Insert el cursor queda sobre el último carácter escrito.
 pub(crate) fn left_of_cursors(buffer: &Buffer, selections: &Selections) -> Selections {
-    selections.map(|selection| {
-        let line_start = buffer.line_start(buffer.line_of(selection.head));
-        if selection.head > line_start {
-            Selection::cursor(buffer.prev_boundary(selection.head))
-        } else {
-            *selection
-        }
-    })
+    selections.map(|selection| Selection::cursor(left_of(buffer, selection.head)))
+}
+
+pub(crate) fn left_of(buffer: &Buffer, head: ByteOffset) -> ByteOffset {
+    if head > buffer.line_start(buffer.line_of(head)) {
+        buffer.prev_boundary(head)
+    } else {
+        head
+    }
 }

@@ -23,7 +23,7 @@ pub(crate) enum Insertion {
 
 /// Lo que se mide de la primera línea al entrar a Insert, para saber al
 /// salir qué se escribió.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Pending {
     insertion: Insertion,
     block: Block,
@@ -34,6 +34,9 @@ pub(crate) struct Pending {
     /// El byte de la esquina del bloque en la primera línea, donde vuelve
     /// el cursor.
     corner: usize,
+    /// La primera línea al empezar a escribir, y el byte donde se escribe.
+    pub(super) line: String,
+    pub(super) at: usize,
 }
 
 /// Dónde empieza Insert y los espacios que `A` agrega ahí antes si la
@@ -42,13 +45,6 @@ pub(crate) struct Start {
     pub pending: Pending,
     pub at: ByteOffset,
     pub padding: Option<Edit>,
-}
-
-/// Lo que se repite en las demás líneas al salir de Insert, y dónde queda
-/// el cursor si cambia.
-pub(crate) struct Finish {
-    pub edits: Vec<Edit>,
-    pub cursor: Option<ByteOffset>,
 }
 
 impl Pending {
@@ -65,7 +61,7 @@ impl Pending {
         let mut pre_textlen = text.len() - piece.textcol;
         let corner = columns.byte_at(&text, block.start, true);
         let mut at = corner;
-        let mut padding = None;
+        let mut padding = String::new();
         if append {
             pre_textlen -= piece.textlen;
             let after = piece.textcol + piece.textlen;
@@ -73,22 +69,26 @@ impl Pending {
                 at = after.min(text.len());
             }
             if piece.is_short && !block.to_line_end {
-                let spaces = " ".repeat(piece.endspaces);
-                padding = Some(Edit::insert(line_start + at, spaces));
+                padding = " ".repeat(piece.endspaces);
                 piece.textlen += piece.endspaces;
             }
         }
+        let mut line = text.into_owned();
+        line.insert_str(at, &padding);
         let pending = Self {
             insertion,
             block,
             piece,
             pre_textlen,
             corner,
+            line,
+            at: at + padding.len(),
         };
+        let at = line_start + at;
         Start {
             pending,
-            at: line_start + at,
-            padding,
+            at,
+            padding: (!padding.is_empty()).then(|| Edit::insert(at, padding)),
         }
     }
 
@@ -119,6 +119,8 @@ impl Pending {
             piece,
             pre_textlen: text.len(),
             corner,
+            line: text.into_owned(),
+            at,
         };
         Start {
             pending,
@@ -159,15 +161,19 @@ impl Pending {
         }
     }
 
-    /// Repite en las demás líneas lo escrito en la primera; `None` si no se
-    /// escribió nada o se borró de más.
-    pub fn finish(&self, buffer: &Buffer, columns: Columns) -> Option<Finish> {
+    /// Repite en las demás líneas lo escrito en `text`, la primera, y dice a
+    /// qué byte de ella vuelve el cursor, si vuelve; `None` si no se escribió
+    /// nada o se borró de más.
+    pub fn finish(
+        &self,
+        buffer: &Buffer,
+        text: &str,
+        columns: Columns,
+    ) -> Option<(Vec<Edit>, Option<usize>)> {
         if self.insertion == Insertion::Change && self.block.first == self.block.last {
             return None;
         }
-        let text = buffer.line_text(self.block.first);
-        let line_start = buffer.line_start(self.block.first);
-        let (start, inserted) = self.written_in(&text, columns)?;
+        let (start, inserted) = self.written_in(text, columns)?;
         let inserted = text
             .get(start..start + inserted)
             .filter(|s| !s.is_empty())?;
@@ -175,8 +181,8 @@ impl Pending {
             Insertion::Change => self.change_lines(buffer, inserted, columns),
             Insertion::Insert | Insertion::Append => self.insert_lines(buffer, inserted, columns),
         };
-        let cursor = (self.insertion != Insertion::Change).then(|| line_start + self.corner);
-        Some(Finish { edits, cursor })
+        let corner = (self.insertion != Insertion::Change).then_some(self.corner);
+        Some((edits, corner))
     }
 
     /// Dónde empieza lo escrito con `I` o `A` en la primera línea y cuántos

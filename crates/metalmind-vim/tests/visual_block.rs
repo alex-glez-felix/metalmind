@@ -461,6 +461,15 @@ fn nvim_selection(#[case] before: &str, #[case] keys: &str, #[case] after: &str)
     "Vyjjll<C-v>jP",
     "x\n-\nab\n|x\ny\nab\ny\n-\n|x\ny\nabd\nabd"
 )]
+// en la misma línea, cada uno solo cuenta lo que escribió su cursor
+#[case("|ab|cd", "<C-v>Ixy<Esc>", "|xyab|xycd")]
+#[case("|ab|cd", "<C-v>Axy<Esc>", "|axyb|cxyd")]
+#[case("|ab|cd", "<C-v>cxy<Esc>", "x|ybx|yd")]
+#[case("|ab|cd|ef", "<C-v>I日<Esc>", "|日ab|日cd|日ef")]
+#[case("ñ|ab|ñd", "<C-v>I日<Esc>", "ñ|日ab|日ñd")]
+#[case("ab|cd|ef", "<C-v>I<BS>x<Esc>", "a|xc|xef")]
+#[case("|ab|cd", "<C-v>3Ix<Esc>", "|xxxab|xxxcd")]
+#[case("|ab|cd", "<C-v>IX<Esc>.", "|XXab|XXcd")]
 // dos bloques en las mismas líneas se solapan en el texto y se funden
 #[case("|abc |abc\nabc abc", "<C-v>jd", "|bc\nbc")]
 fn multiple_cursors(#[case] before: &str, #[case] keys: &str, #[case] after: &str) {

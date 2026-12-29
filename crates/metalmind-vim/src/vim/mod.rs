@@ -34,7 +34,7 @@ use std::ops::Range;
 
 use metalmind_buffer::{Buffer, ByteOffset};
 
-use crate::block::Pending;
+use crate::block::Writers;
 use crate::dot::Dot;
 use crate::find::Find;
 use crate::history::History;
@@ -107,7 +107,7 @@ pub struct Vim {
     stale_line_end: bool,
     /// Lo que `I`, `A` o `c` sobre un bloque repiten al salir de Insert, por
     /// selección.
-    block_insert: Option<Vec<Pending>>,
+    block_insert: Option<Writers>,
     scrolloff: usize,
     indent: Indent,
     markdown: Markdown,
@@ -202,8 +202,8 @@ impl Vim {
         buffer: &Buffer,
         viewport: &Viewport,
     ) -> Option<Range<ByteOffset>> {
-        let pending = self.block_insert.as_ref()?.first()?;
-        Some(pending.written(buffer, viewport.columns()))
+        let writers = self.block_insert.as_ref()?;
+        writers.written(buffer, viewport.columns())
     }
 
     /// Pasa una tecla al motor. Si la tecla reproduce una macro, la
