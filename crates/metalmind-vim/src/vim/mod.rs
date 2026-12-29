@@ -32,7 +32,7 @@ use self::substitute::LastSubstitute;
 
 use std::ops::Range;
 
-use metalmind_buffer::{Buffer, ByteOffset};
+use metalmind_buffer::{Buffer, ByteOffset, Selection};
 
 use crate::block::Writers;
 use crate::dot::Dot;
@@ -41,11 +41,13 @@ use crate::history::History;
 use crate::insert::{Session, Typed};
 use crate::jumplist::FileId;
 use crate::keymap::{Bound, Lookup};
+use crate::limit::{MAX_COUNT, MAX_GROWTH};
+use crate::lines::clamp_normal;
 use crate::mark::FileMarks;
 use crate::register::{RegisterName, Registers, SystemRegister};
 use crate::scroll::Viewport;
 use crate::visual::{LastVisual, Reselect};
-use crate::{Action, Indent, Key, Keymap, Markdown, Mode, Prompt, Target, VimError};
+use crate::{Action, CommandError, Indent, Key, Keymap, Markdown, Mode, Prompt, Target, VimError};
 
 /// Lo de vim que es de todo el editor: el modo, lo pendiente, los
 /// registros, las macros, las marks `A`–`Z` y los historiales. No hace I/O:
@@ -89,6 +91,8 @@ pub struct Vim {
     last_find: Option<Find>,
     recording: Option<Recording>,
     playback: Playback,
+    /// Lo que medía el texto antes de la tecla que se está ejecutando.
+    len_before: usize,
     /// `A`–`Z`, de todos los buffers.
     file_marks: FileMarks,
     /// Los archivos que ya no existen: `ctrl-o` salta sus entradas.
@@ -152,6 +156,7 @@ impl Vim {
             last_find: None,
             recording: None,
             playback: Playback::default(),
+            len_before: 0,
             file_marks: FileMarks::default(),
             missing_files: HashSet::new(),
             last_played: None,
@@ -213,6 +218,7 @@ impl Vim {
     /// Solo si una edición resulta inválida para el buffer, lo que sería un bug.
     pub fn feed(&mut self, key: Key, t: &mut Target<'_>) -> Result<KeyOutcome, VimError> {
         let recording = self.recording.is_some();
+        self.len_before = t.buffer.len().get();
         let outcome = self.process(key, t)?;
         // Así no se graba la `q` que termina la grabación.
         if recording {
@@ -226,7 +232,8 @@ impl Vim {
     fn process(&mut self, key: Key, t: &mut Target<'_>) -> Result<KeyOutcome, VimError> {
         self.failed = false;
         let version = t.buffer.version();
-        let outcome = self.interpret(key, t)?;
+        let interpreted = self.interpret(key, t);
+        let outcome = self.refuse_if_too_long(interpreted, t)?;
         self.follow_cursor(t, version);
         if matches!(
             outcome,
@@ -259,6 +266,35 @@ impl Vim {
         }
     }
 
+    /// Un comando que pedía demasiado texto no editó nada: avisa y, si venía
+    /// de Visual, deja el cursor donde empezaba la selección.
+    fn refuse_if_too_long(
+        &mut self,
+        result: Result<KeyOutcome, VimError>,
+        t: &mut Target<'_>,
+    ) -> Result<KeyOutcome, VimError> {
+        if !matches!(result, Err(VimError::TextTooLong)) {
+            return result;
+        }
+        self.reset();
+        if self.mode == Mode::Normal {
+            *t.selections = t.selections.map(|selection| {
+                if selection.is_cursor() {
+                    *selection
+                } else {
+                    Selection::cursor(clamp_normal(t.buffer, selection.start()))
+                }
+            });
+        }
+        Ok(KeyOutcome::InvalidCommand(CommandError::TextTooLong))
+    }
+
+    /// Si lo que va de esta tecla ya agregó demasiado texto: una macro, `:g` y
+    /// `:normal` se cortan ahí.
+    fn outgrew(&self, buffer: &Buffer) -> bool {
+        buffer.len().get() > self.len_before.saturating_add(MAX_GROWTH)
+    }
+
     /// Ejecuta una acción por nombre ya resuelto, como harán la paleta y `:`.
     /// Las acciones que no aplican al modo actual solo cancelan lo pendiente.
     /// Enviar la línea de comandos devuelve el comando para quien aloja el
@@ -268,7 +304,9 @@ impl Vim {
     /// Solo si una edición resulta inválida para el buffer, lo que sería un bug.
     pub fn execute(&mut self, action: Action, t: &mut Target<'_>) -> Result<KeyOutcome, VimError> {
         let version = t.buffer.version();
-        let outcome = self.run(action, t)?;
+        self.len_before = t.buffer.len().get();
+        let ran = self.run(action, t);
+        let outcome = self.refuse_if_too_long(ran, t)?;
         self.follow_cursor(t, version);
         Ok(outcome)
     }
@@ -307,7 +345,8 @@ impl Vim {
             return false;
         };
         let count = self.count.unwrap_or(0);
-        self.count = Some(count.saturating_mul(10).saturating_add(digit as usize));
+        let count = count.saturating_mul(10).saturating_add(digit as usize);
+        self.count = Some(count.min(MAX_COUNT));
         true
     }
 
@@ -355,7 +394,10 @@ impl Vim {
 fn combined(operator: Option<usize>, motion: Option<usize>) -> Option<usize> {
     match (operator, motion) {
         (None, None) => None,
-        (a, b) => Some(a.unwrap_or(1).saturating_mul(b.unwrap_or(1))),
+        (a, b) => {
+            let count = a.unwrap_or(1).saturating_mul(b.unwrap_or(1));
+            Some(count.min(MAX_COUNT))
+        }
     }
 }
 

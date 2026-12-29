@@ -3,6 +3,7 @@ use metalmind_syntax::Step;
 
 use crate::columns::Columns;
 use crate::dot::{BlockChange, Change, Dot};
+use crate::limit::{check_growth, check_steps};
 use crate::lines::{clamp_normal, first_non_blank};
 use crate::markdown::{
     After, LazyStyles, Move, Newline, align_tables, opened_item, renumber_items,
@@ -286,6 +287,21 @@ impl Typed {
     }
 }
 
+/// Si volver a teclear `typed` `times` veces cabe, cuando cada vez queda en
+/// `copies` lugares.
+pub(crate) fn check_retyping(typed: &[Typed], times: usize, copies: usize) -> Result<(), VimError> {
+    let bytes: usize = typed
+        .iter()
+        .map(|typed| match typed {
+            Typed::Text(text) => text.len(),
+            Typed::Newline { .. } | Typed::Cell(_) => 1,
+            Typed::Backspace => 0,
+        })
+        .sum();
+    check_steps(typed.len() * copies, times)?;
+    check_growth(bytes * copies, times)
+}
+
 /// Una pasada por Insert: el cambio que la abrió y lo tecleado desde
 /// entonces. Al salir con `<Esc>` el count lo repite; al cerrarse queda como
 /// el cambio que repite `.`.
@@ -324,13 +340,15 @@ impl Session {
     /// Lo que el count pide repetir al salir con `<Esc>`. Las repeticiones de
     /// `o` y `O` abren cada una su línea debajo de la anterior (en una
     /// lista, otro ítem aunque el anterior quedara vacío); las de `I` y `A`
-    /// en un bloque van seguidas en la primera línea.
+    /// en un bloque van seguidas en la primera línea, y al salir se copian a
+    /// las demás: cada una queda en `copies` lugares.
     pub(crate) fn replay(
         &self,
         buffer: &mut Buffer,
         selections: &Selections,
         typing: Typing,
         doc: &mut DocState,
+        copies: usize,
     ) -> Result<Selections, VimError> {
         let mut selections = selections.clone();
         let (opens_line, list) = match (&self.dot.change, self.cursor_moved) {
@@ -342,7 +360,12 @@ impl Session {
             _ => return Ok(selections),
         };
         let opening = typing.lists_if(list);
-        for _ in 1..self.dot.count.unwrap_or(1) {
+        let times = self.dot.count.unwrap_or(1);
+        check_retyping(&self.dot.typed, times, copies)?;
+        if opens_line {
+            check_steps(copies, times)?;
+        }
+        for _ in 1..times {
             if opens_line {
                 (selections, _) = newline(buffer, &selections, opening, false, doc)?;
             }

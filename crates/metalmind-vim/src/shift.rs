@@ -9,6 +9,7 @@ use metalmind_buffer::{Bias, Buffer, Edit, EditMap, PerSelection, Selection};
 use crate::VimError;
 use crate::columns::Columns;
 use crate::indent::{self, Indent, Shift, leading_blanks};
+use crate::limit::check_growth;
 use crate::lines::{Want, clamp_normal};
 use crate::operator::{Operand, Outcome};
 use crate::span::{Extent, Region};
@@ -28,6 +29,11 @@ pub(crate) fn apply(
     let steps = operands.map(|operand| Step::new(buffer, operand, columns));
     if steps.iter().all(|step| step.lines.is_none()) {
         return Ok(Outcome::Missed(steps.to_selections(|step| step.before)));
+    }
+    if shift == Shift::Right {
+        let lines = steps.iter().filter_map(|step| step.lines.clone());
+        let shifted: usize = lines.map(Iterator::count).sum();
+        check_growth(shifted * indent.level_len(columns), levels)?;
     }
     let width = indent.levels_width(levels);
     let mut lines = BTreeMap::new();

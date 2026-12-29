@@ -7,6 +7,7 @@ use super::{Vim, at_corners, corners, cursors_at, deletion, primary_size, yank_b
 use crate::Target;
 use crate::block::{self, Plan};
 use crate::dot::{BlockChange, Change, Dot};
+use crate::limit::check_growth;
 use crate::lines::clamp_normal;
 use crate::operator::{content, union};
 use crate::register::{Register, RegisterName, Shape};
@@ -53,6 +54,14 @@ impl Vim {
             .collect();
         let blocks = self.finish_block(t);
         let content = self.read_register(register, t.clipboard.as_deref_mut());
+        if let Some(content) = &content {
+            let copies = if content.goes_in_each_line() {
+                blocks.iter().map(|block| block.lines().count()).sum()
+            } else {
+                blocks.iter().len()
+            };
+            check_growth(content.pasted_len() * copies, times)?;
+        }
         let deleted = yank_blocks(&blocks, t.buffer, t.pane.viewport.columns());
         let block_corners = corners(&blocks, t.buffer, t.pane.viewport.columns());
         let plans: Vec<_> = blocks
@@ -157,6 +166,7 @@ pub(in crate::vim) fn put_block(
     times: usize,
     t: &mut Target<'_>,
 ) -> Result<(), VimError> {
+    check_growth(content.pasted_len() * t.selections.iter().len(), times)?;
     let lines: Vec<&str> = content.text.split('\n').collect();
     let columns = t.pane.viewport.columns();
     let plans: Vec<_> = t
@@ -193,6 +203,7 @@ pub(in crate::vim) fn put_block_over_chars(
     times: usize,
     t: &mut Target<'_>,
 ) -> Result<Selections, VimError> {
+    check_growth(register.pasted_len() * targets.iter().len(), times)?;
     let lines: Vec<&str> = register.text.split('\n').collect();
     let columns = t.pane.viewport.columns();
     let ranges: Vec<_> = targets
@@ -243,7 +254,7 @@ fn put_over_blocks(
                 })
                 .collect()
         }
-        Shape::Chars if !content.text.contains('\n') => landings
+        Shape::Chars if content.goes_in_each_line() => landings
             .iter()
             .map(|landing| {
                 let Landing {

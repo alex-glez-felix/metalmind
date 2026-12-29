@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use super::Vim;
 use crate::Target;
+use crate::limit::MAX_STEPS;
 use crate::register::{Clipboard, RegisterName};
 use crate::{CommandError, Key, KeyOutcome, VimError, macros};
 
@@ -24,10 +25,6 @@ pub(super) enum Replay {
     /// `@:`, la última línea de `:`.
     CommandLine,
 }
-
-/// Vim corta con `ctrl-c` una macro que se llama a sí misma sin fallar
-/// nunca; aquí no hay cómo interrumpirla, así que se corta al llegar a esto.
-const MAX_PLAYED_KEYS: usize = 1 << 20;
 
 /// Teclas por reproducir, como el typebuf de vim: `@a` mete las de `"a`
 /// al principio, así que una macro que se llama a sí misma no crece la pila.
@@ -202,6 +199,7 @@ impl Vim {
         if self.playback.is_empty() {
             return Ok(None);
         }
+        self.len_before = t.buffer.len().get();
         t.buffer.begin_undo_group();
         let played = self.play(t);
         t.buffer.end_undo_group();
@@ -238,7 +236,9 @@ impl Vim {
         let mut for_host = None;
         while let Some(key) = self.playback.pop_front() {
             let outcome = self.process(key, t)?;
-            if self.playback.played >= MAX_PLAYED_KEYS {
+            // Vim corta con `ctrl-c` una macro que se llama a sí misma sin
+            // fallar nunca; aquí no hay cómo interrumpirla.
+            if self.playback.played >= MAX_STEPS || self.outgrew(t.buffer) {
                 self.playback.clear();
             }
             if matches!(outcome, KeyOutcome::Dispatch(_) | KeyOutcome::SwitchFile(_)) {

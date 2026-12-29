@@ -91,6 +91,9 @@ impl Vim {
                 KeyOutcome::SearchFailed(error) => return Err(error.into()),
                 _ => {}
             }
+            if self.outgrew(t.buffer) {
+                return Err(CommandError::TextTooLong.into());
+            }
         }
         Ok(())
     }

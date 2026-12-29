@@ -137,6 +137,10 @@ impl Pending {
         self.block.first
     }
 
+    pub fn line_count(&self) -> usize {
+        self.block.lines().count()
+    }
+
     /// Lo escrito hasta ahora en la primera línea, como lo mide
     /// [`Pending::finish`]; vacío al principio de la línea si se borró de
     /// más.

@@ -57,6 +57,9 @@ impl Vim {
             });
             notice = self.normal_once(keys, t)?.or(notice);
             goal = t.selections.primary().goal;
+            if self.outgrew(t.buffer) {
+                return Ok(Some(KeyOutcome::InvalidCommand(CommandError::TextTooLong)));
+            }
         }
         Ok(notice)
     }

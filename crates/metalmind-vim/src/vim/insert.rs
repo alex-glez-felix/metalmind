@@ -99,19 +99,28 @@ impl Vim {
     /// Lo que pide el count de `3ihola<Esc>`; `ctrl-c` sale sin esto.
     pub(super) fn repeat_insert(&mut self, t: &mut Target<'_>) -> Result<(), VimError> {
         let typing = self.typing(t);
+        let copies = match &self.block_insert {
+            Some(blocks) => blocks.line_count(),
+            None => t.selections.iter().len(),
+        };
         if let Some(session) = &self.insert {
-            *t.selections = session.replay(t.buffer, t.selections, typing, t.doc)?;
+            *t.selections = session.replay(t.buffer, t.selections, typing, t.doc, copies)?;
         }
         Ok(())
     }
 
     /// `<Esc>`: lo que pide el count, lo que un bloque repite en sus demás
-    /// líneas, alinear la tabla si así se pidió y salir.
+    /// líneas, alinear la tabla si así se pidió y salir. Si el count pide
+    /// demasiado, lo tecleado queda una vez.
     pub(super) fn finish_insert(&mut self, t: &mut Target<'_>) -> Result<(), VimError> {
-        self.repeat_insert(t)?;
+        let repeated = self.repeat_insert(t);
+        if !matches!(repeated, Err(VimError::TextTooLong)) {
+            repeated.clone()?;
+        }
         let corners = self.replicate_in_block(t)?;
         let corners = self.align_on_leave(corners, t)?;
-        self.leave_insert_to(corners, t)
+        self.leave_insert_to(corners, t)?;
+        repeated
     }
 
     /// Con `align_tables_on_leave`, si este Insert cambió el texto, alinea

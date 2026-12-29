@@ -29,6 +29,15 @@ impl Indent {
         levels.saturating_mul(self.shiftwidth.get())
     }
 
+    /// Los bytes que un nivel agrega a una línea, redondeados hacia arriba.
+    pub(crate) fn level_len(self, columns: Columns) -> usize {
+        if self.expandtab {
+            self.shiftwidth.get()
+        } else {
+            self.shiftwidth.get().div_ceil(columns.tabstop())
+        }
+    }
+
     /// Lo que llena de la columna `from` a la `to`: con `noexpandtab`, tabs
     /// mientras quepan y luego espacios (`tabstop_fromto` de nvim).
     pub(crate) fn whitespace(self, from: usize, to: usize, columns: Columns) -> String {

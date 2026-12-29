@@ -31,6 +31,7 @@ mod insert;
 mod jumplist;
 mod key;
 mod keymap;
+mod limit;
 mod lines;
 mod macros;
 mod mark;

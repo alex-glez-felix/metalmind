@@ -33,6 +33,11 @@ impl Writers {
         Some((cursors, Self(blocks)))
     }
 
+    /// En cuántas líneas queda lo escrito.
+    pub fn line_count(&self) -> usize {
+        self.0.iter().map(Pending::line_count).sum()
+    }
+
     /// Lo escrito en el primer bloque; ver [`Pending::written`].
     pub fn written(&self, buffer: &Buffer, columns: Columns) -> Option<Range<ByteOffset>> {
         Some(self.0.first()?.written(buffer, columns))

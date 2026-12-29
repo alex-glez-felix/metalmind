@@ -161,6 +161,8 @@ pub enum CommandError {
     MissingDelimiter(String),
     #[error("E939: Positive count required")]
     PositiveCountRequired,
+    #[error("E1240: Resulting text too long")]
+    TextTooLong,
     #[error("E146: Regular expressions can't be delimited by letters")]
     LetterDelimiter,
     #[error("E147: Cannot do :global recursive with a range")]

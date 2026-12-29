@@ -210,12 +210,14 @@ impl Vim {
             PasteSide::After => InsertAt::After,
             PasteSide::Before => InsertAt::Before,
         };
+        let times = count.unwrap_or(1);
+        insert::check_retyping(&typed, times, t.selections.iter().len())?;
         // A diferencia de un `a` tecleado, `u` vuelve a donde se tecleó `".p`.
         t.buffer.begin_transaction(t.selections.clone())?;
         *t.selections = insert::insertion_points(t.buffer, t.selections, at);
         let change = Change::Insert { at, list: false };
         self.start_insert(Dot::new(change, None, None));
-        for _ in 0..count.unwrap_or(1) {
+        for _ in 0..times {
             for piece in &typed {
                 self.type_in_insert(piece, t)?;
             }
