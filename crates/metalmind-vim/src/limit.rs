@@ -14,6 +14,10 @@ pub(crate) const MAX_GROWTH: usize = 1 << 22;
 /// teclas de una macro o lo tecleado en Insert.
 pub(crate) const MAX_STEPS: usize = 1 << 20;
 
+/// Líneas que puede volver a leer lo que se repite en una lista: cada ítem
+/// nuevo relee la lista entera, que para `metalmind-syntax` es un solo bloque.
+const MAX_LINES_READ: usize = 1 << 22;
+
 /// Si `times` veces `bytes` cabe en [`MAX_GROWTH`]. Una vez siempre cabe: es
 /// texto que ya estaba en memoria.
 pub(crate) fn check_growth(bytes: usize, times: usize) -> Result<(), VimError> {
@@ -22,6 +26,13 @@ pub(crate) fn check_growth(bytes: usize, times: usize) -> Result<(), VimError> {
 
 pub(crate) fn check_steps(steps: usize, times: usize) -> Result<(), VimError> {
     check(steps, times, MAX_STEPS)
+}
+
+/// Si caben `items` ítems de lista más en cada uno de `cursors` cursores de
+/// una nota de `lines` líneas.
+pub(crate) fn check_list_items(items: usize, cursors: usize, lines: usize) -> Result<(), VimError> {
+    let lines_on_average = lines.saturating_add(items.saturating_mul(cursors) / 2);
+    check(lines_on_average, items, MAX_LINES_READ)
 }
 
 /// Lo que va creciendo el texto con un count, línea por línea.

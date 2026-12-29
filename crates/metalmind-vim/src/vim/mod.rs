@@ -93,6 +93,9 @@ pub struct Vim {
     playback: Playback,
     /// Lo que medía el texto antes de la tecla que se está ejecutando.
     len_before: usize,
+    /// Lo que ya había crecido el texto antes de la última pausa de la macro
+    /// que sigue, quizá en otro buffer.
+    grown_before: usize,
     /// `A`–`Z`, de todos los buffers.
     file_marks: FileMarks,
     /// Los archivos que ya no existen: `ctrl-o` salta sus entradas.
@@ -157,6 +160,7 @@ impl Vim {
             recording: None,
             playback: Playback::default(),
             len_before: 0,
+            grown_before: 0,
             file_marks: FileMarks::default(),
             missing_files: HashSet::new(),
             last_played: None,
@@ -219,6 +223,7 @@ impl Vim {
     pub fn feed(&mut self, key: Key, t: &mut Target<'_>) -> Result<KeyOutcome, VimError> {
         let recording = self.recording.is_some();
         self.len_before = t.buffer.len().get();
+        self.grown_before = 0;
         let outcome = self.process(key, t)?;
         // Así no se graba la `q` que termina la grabación.
         if recording {
@@ -292,7 +297,12 @@ impl Vim {
     /// Si lo que va de esta tecla ya agregó demasiado texto: una macro, `:g` y
     /// `:normal` se cortan ahí.
     fn outgrew(&self, buffer: &Buffer) -> bool {
-        buffer.len().get() > self.len_before.saturating_add(MAX_GROWTH)
+        self.grown(buffer) > MAX_GROWTH
+    }
+
+    fn grown(&self, buffer: &Buffer) -> usize {
+        let here = buffer.len().get().saturating_sub(self.len_before);
+        self.grown_before + here
     }
 
     /// Ejecuta una acción por nombre ya resuelto, como harán la paleta y `:`.
@@ -305,6 +315,7 @@ impl Vim {
     pub fn execute(&mut self, action: Action, t: &mut Target<'_>) -> Result<KeyOutcome, VimError> {
         let version = t.buffer.version();
         self.len_before = t.buffer.len().get();
+        self.grown_before = 0;
         let ran = self.run(action, t);
         let outcome = self.refuse_if_too_long(ran, t)?;
         self.follow_cursor(t, version);

@@ -92,6 +92,21 @@ fn a_continued_list_counts_its_marker(#[case] keys: &str) {
     assert!(editor.buffer.len().get() < 4 * item.len());
 }
 
+/// El texto cabe, pero cada ítem relee la lista: tardaría horas.
+#[rstest]
+#[case::abre_items("- |ab", "500000ox<Esc>", "- ab\n- |x")]
+#[case::numerada("1. |ab", "500000o<Esc>", "1. ab\n2.| ")]
+#[case::parte_items("- a|b", "500000i<CR>x<Esc>", "- a\n- |xb")]
+fn a_list_does_not_open_items_for_hours(
+    #[case] before: &str,
+    #[case] keys: &str,
+    #[case] after: &str,
+) {
+    let mut editor = support::Editor::new(before);
+    assert_eq!(editor.keys(keys), Some(TOO_LONG));
+    assert_eq!(editor.cursors(), after);
+}
+
 /// Con `tabstop` 8 y `shiftwidth` 7, dos niveles son un tab y seis espacios.
 #[rstest]
 #[case::lineas("VG2>")]
@@ -193,6 +208,28 @@ fn a_macro_keeps_its_limit_across_pauses() {
         .unwrap()
         .is_some()
     {
+        pauses += 1;
+    }
+    assert!(pauses < 8, "siguió {pauses} veces");
+}
+
+/// También si en cada pausa cambia a otro buffer, más chico.
+#[test]
+fn a_macro_keeps_its_limit_across_buffers() {
+    let mut editor = support::Editor::app(&format!("|{}", "x".repeat(1 << 20)));
+    editor.keys("yyqap:w<CR>q");
+    editor.keys("100@a");
+    let mut pauses = 1;
+    loop {
+        editor.buffer = metalmind_buffer::Buffer::from("");
+        editor.selections = support::parse("|").1;
+        if editor
+            .run(metalmind_vim::Vim::resume_macro)
+            .unwrap()
+            .is_none()
+        {
+            break;
+        }
         pauses += 1;
     }
     assert!(pauses < 8, "siguió {pauses} veces");

@@ -3,7 +3,7 @@ use metalmind_syntax::Step;
 
 use crate::columns::Columns;
 use crate::dot::{BlockChange, Change, Dot};
-use crate::limit::{check_growth, check_steps};
+use crate::limit::{check_growth, check_list_items, check_steps};
 use crate::lines::{clamp_normal, first_non_blank};
 use crate::markdown::{
     After, LazyStyles, Move, Newline, align_tables, opened_item, renumber_items,
@@ -337,7 +337,25 @@ impl Session {
     ) -> Result<(), VimError> {
         let grown = buffer.len().get().saturating_sub(self.len_before);
         check_steps(self.dot.typed.len().max(1) * copies, times)?;
+        let items = self.items_opened().saturating_mul(times);
+        check_list_items(items, cursors, buffer.line_count())?;
         check_growth(grown.div_ceil(cursors) * copies, times)
+    }
+
+    /// Cuántos ítems de lista abre cada repetición.
+    fn items_opened(&self) -> usize {
+        let opening = matches!(
+            self.dot.change,
+            Change::Insert {
+                at: InsertAt::LineBelow | InsertAt::LineAbove,
+                list: true
+            }
+        );
+        let typed = self.dot.typed.iter();
+        usize::from(opening)
+            + typed
+                .filter(|typed| matches!(typed, Typed::Newline { list: true }))
+                .count()
     }
 
     /// Lo que el count pide repetir al salir con `<Esc>`. Las repeticiones de

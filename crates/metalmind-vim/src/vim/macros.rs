@@ -202,7 +202,8 @@ impl Vim {
             return Ok(None);
         }
         // El host pudo cambiar el texto o el buffer: solo cuenta lo de la macro.
-        self.len_before = t.buffer.len().get().saturating_sub(self.playback.grown);
+        self.len_before = t.buffer.len().get();
+        self.grown_before = self.playback.grown;
         t.buffer.begin_undo_group();
         let played = self.play(t);
         t.buffer.end_undo_group();
@@ -246,7 +247,7 @@ impl Vim {
                 self.finish_incomplete(t)?;
             }
             if matches!(outcome, KeyOutcome::Dispatch(_) | KeyOutcome::SwitchFile(_)) {
-                self.playback.grown = t.buffer.len().get().saturating_sub(self.len_before);
+                self.playback.grown = self.grown(t.buffer);
                 return Ok(Some(outcome));
             }
             if !matches!(
