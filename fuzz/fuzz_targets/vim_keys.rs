@@ -6,7 +6,7 @@
 
 use arbitrary::Arbitrary;
 use libfuzzer_sys::fuzz_target;
-use metalmind_fuzz::{CountLimit, Host, Input};
+use metalmind_fuzz::{Host, Input};
 use metalmind_vim::Vim;
 
 #[derive(Debug, Arbitrary)]
@@ -19,15 +19,8 @@ struct Case {
 fuzz_target!(|case: Case| {
     let mut host = Host::new(&case.text, &case.cursors);
     let mut vim = Vim::new();
-    let mut counts = CountLimit::default();
     for input in &case.inputs {
-        if let Input::Key(key) = input
-            && !counts.allows(key.key())
-        {
-            continue;
-        }
         host.feed(&mut vim, input);
-        host.check(&vim);
         if host.too_long() {
             return;
         }

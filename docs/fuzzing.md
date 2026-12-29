@@ -23,8 +23,10 @@ portapapeles e invariantes del motor) están en `fuzz/src/lib.rs`.
 
 Dos límites evitan que el fuzzer persiga lentitud esperada en vez de bugs:
 `vim_keys` descarta los dígitos de un count a partir del tercero seguido
-(`999999999ix` tarda lo mismo en vim), y los dos targets de vim se detienen si
-el texto pasa de 64 KiB.
+(`999999999@a` tarda lo mismo en vim), también los de un `Chord` que acaba
+llegando como comandos, y los dos targets de vim se detienen si el texto pasa
+de 64 KiB. Que un count enorme no agote la memoria es cosa del motor y lo
+prueba `crates/metalmind-vim/tests/limits.rs`.
 
 ## Correrlo en local
 

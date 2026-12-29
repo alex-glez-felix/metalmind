@@ -194,16 +194,16 @@ impl Clipboard for FuzzClipboard {
     }
 }
 
-/// Corta los counts de más de dos dígitos: `999999999i` es tan lento en
-/// Metalmind como en vim y no es un bug.
+/// Corta los counts de más de dos dígitos: `999999999@a` tarda tanto en
+/// Metalmind como en vim y no es un bug. Los dígitos que son texto pasan.
 #[derive(Default)]
-pub struct CountLimit {
+struct CountLimit {
     digits: usize,
 }
 
 impl CountLimit {
-    pub fn allows(&mut self, key: Key) -> bool {
-        if matches!(key, Key::Char(c) if c.is_ascii_digit()) {
+    fn allows(&mut self, key: Key, mode: Mode) -> bool {
+        if !mode.takes_text() && matches!(key, Key::Char(c) if c.is_ascii_digit()) {
             self.digits += 1;
             self.digits <= 2
         } else {
@@ -249,6 +249,7 @@ pub struct Host {
     pub doc: DocState,
     pub pane: PaneState,
     pub clipboard: FuzzClipboard,
+    counts: CountLimit,
 }
 
 impl Host {
@@ -262,14 +263,21 @@ impl Host {
             doc: DocState::default(),
             pane: PaneState::default(),
             clipboard: FuzzClipboard::default(),
+            counts: CountLimit::default(),
         }
     }
 
+    /// Pasa `input` al motor y comprueba sus invariantes tras cada tecla. Un
+    /// acorde se teclea entero aunque la primera tecla no lo empiece, como
+    /// el `/` tras una `t`: lo demás llega entonces como comandos.
     pub fn feed(&mut self, vim: &mut Vim, input: &Input) {
         match input {
             Input::Key(key) => self.press(vim, key.key()),
             Input::Chord(chord) => {
                 for key in chord.keys() {
+                    if self.too_long() {
+                        return;
+                    }
                     self.press(vim, key);
                 }
             }
@@ -292,13 +300,18 @@ impl Host {
                 self.clipboard.write(register, text.clone());
             }
         }
+        self.check(vim);
     }
 
-    pub fn press(&mut self, vim: &mut Vim, key: Key) {
+    fn press(&mut self, vim: &mut Vim, key: Key) {
+        if !self.counts.allows(key, vim.mode()) {
+            return;
+        }
         let result = vim.feed(key, &mut self.target());
         if let Err(error) = result {
             panic!("{key:?} dio un error de buffer, que el motor promete que no pasa: {error}");
         }
+        self.check(vim);
     }
 
     /// Lo que se le presta al motor, con el portapapeles de prueba.
@@ -313,7 +326,7 @@ impl Host {
         }
     }
 
-    pub fn check(&self, vim: &Vim) {
+    fn check(&self, vim: &Vim) {
         check_engine(vim, &self.buffer, &self.selections);
     }
 
