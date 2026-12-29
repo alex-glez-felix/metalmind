@@ -225,6 +225,16 @@ use rstest_reuse::{self, apply, template};
 #[case("ab\n|", "ywvp", "ab\n|")]
 #[case("ab\n|", "ywkvp", "|b\n")]
 #[case("ab\n|", "ywk$vp", "|a\n")]
+// un registro de solo lectura: `d`, `y` y `c` no editan y salen de Visual
+#[case("a|bcd", "vl\".d", "a|bcd")]
+#[case("a|bcd", "vl\".y", "a|bcd")]
+#[case("|abc", "vl\"/d", "|abc")]
+#[case("ab\nef|gh", "Vk\".d", "a|b\nefgh")]
+#[case("abcd|e\nef", "Vj\".d", "abcd|e\nef")]
+#[case("abcd|e\nef", "Vj\".y", "|abcde\nef")]
+// lo que no toca el registro no lo mira
+#[case("a|bcd", "vl\".~", "a|BCd")]
+#[case("a|bcd", "vl\".>", "|\tabcd")]
 // r
 #[case("a|bcd\nef", "vjrx", "a|xxx\nxx")]
 #[case("a|bcd\nef", "vlrñ", "a|ññd\nef")]

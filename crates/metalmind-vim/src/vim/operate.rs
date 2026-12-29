@@ -103,7 +103,8 @@ impl Vim {
         } = operation;
         let always_numbered = subject.always_numbered();
         // Como en vim, `".dw` no borra nada: no hay dónde guardar lo borrado.
-        if register.is_some_and(|name| !name.is_writable()) {
+        if operator.cuts() && register.is_some_and(|name| !name.is_writable()) {
+            *t.selections = operator.rejected(t.buffer, operands, t.pane.viewport.columns());
             self.fail();
             return Ok(());
         }

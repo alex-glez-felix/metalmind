@@ -194,6 +194,8 @@ use rstest_reuse::{self, apply, template};
 #[case("a|bc\ndef\nghi", "<C-v>jly\"0P", "a|bcbc\ndefef\nghi")]
 #[case("a|bc\ndef\nghi", "<C-v>jl\"ad.", "|\n\nghi")]
 #[case("a|bc\ndef\nghi", "<C-v>jl\".d", "a|bc\ndef\nghi")]
+#[case("a|bc\ndef\nghi", "<C-v>jl\".~", "a|BC\ndEF\nghi")]
+#[case("a|bc\ndef\nghi", "<C-v>jl\".>", "a|\t bc\nd\t ef\nghi")]
 #[case("a|bc\ndef", "qa<C-v>jIX<Esc>q", "a|Xbc\ndXef")]
 #[case(
     "a|bc\ndef\nghi\njkl",

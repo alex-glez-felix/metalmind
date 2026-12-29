@@ -38,6 +38,20 @@ pub(crate) struct Operand {
     pub target: Result<Extent, Missed>,
 }
 
+impl Operand {
+    /// Vim mueve el cursor al inicio de lo abarcado aunque no edite nada.
+    fn at_start(&self, buffer: &Buffer) -> Selection {
+        match &self.target {
+            Ok(target) => Selection::cursor(clamp_normal(buffer, target.start)),
+            Err(missed) => missed.selection(&self.selection),
+        }
+    }
+}
+
+fn at_starts(buffer: &Buffer, operands: &PerSelection<Operand>) -> Selections {
+    operands.to_selections(|operand| operand.at_start(buffer))
+}
+
 pub(crate) enum Outcome {
     /// Falló en todas las selecciones: no es un cambio, pero el cursor puede
     /// haberse movido.
@@ -80,6 +94,33 @@ impl Operator {
             Self::Indent => Effect::Shift(Shift::Right),
             Self::Outdent => Effect::Shift(Shift::Left),
         }
+    }
+
+    /// Si guarda lo que abarca en un registro.
+    pub(crate) fn cuts(self) -> bool {
+        matches!(self.effect(), Effect::Cut(_))
+    }
+
+    /// Dónde queda el cursor si el registro es de solo lectura y no se edita
+    /// nada: al inicio de lo abarcado o, con `d` por líneas, en la columna que
+    /// buscaba, como en vim.
+    pub(crate) fn rejected(
+        self,
+        buffer: &Buffer,
+        operands: &PerSelection<Operand>,
+        columns: Columns,
+    ) -> Selections {
+        operands.to_selections(|operand| match &operand.target {
+            Ok(Extent {
+                region: Region::Lines { first, .. },
+                adjusted: false,
+                ..
+            }) if self == Self::Delete => {
+                let want = Want::of(buffer, &operand.selection, true, columns);
+                Selection::cursor(want.offset_on(buffer, *first, columns))
+            }
+            _ => operand.at_start(buffer),
+        })
     }
 
     /// Si cambia cada carácter sin tocar el registro, como `gu`.
@@ -126,7 +167,7 @@ impl Cut {
             plan: Plan::new(buffer, self, operand, columns),
         });
         if steps.iter().all(|step| step.plan.is_err()) {
-            return Ok(Outcome::Missed(at_starts(buffer, &steps)));
+            return Ok(Outcome::Missed(at_starts(buffer, operands)));
         }
         let regions = || steps.iter().filter_map(Step::region);
         let has_text = regions().any(|region| !region.is_empty());
@@ -137,8 +178,8 @@ impl Cut {
             None
         };
         let selections = match self {
-            Self::Yank => at_starts(buffer, &steps),
-            Self::Delete if !has_text => at_starts(buffer, &steps),
+            Self::Yank => at_starts(buffer, operands),
+            Self::Delete if !has_text => at_starts(buffer, operands),
             Self::Delete | Self::Change => {
                 let selections = edit(buffer, self, &steps)?;
                 if self == Self::Delete {
@@ -218,14 +259,6 @@ impl Plan {
             _ => Selection::cursor(start),
         }
     }
-}
-
-/// Vim mueve el cursor al inicio del objetivo aunque no edite nada.
-fn at_starts(buffer: &Buffer, steps: &PerSelection<Step>) -> Selections {
-    steps.to_selections(|step| match &step.plan {
-        Ok(plan) => Selection::cursor(clamp_normal(buffer, plan.start)),
-        Err(missed) => missed.selection(&step.selection),
-    })
 }
 
 /// Abre la transacción, borra y devuelve los cursores resultantes.

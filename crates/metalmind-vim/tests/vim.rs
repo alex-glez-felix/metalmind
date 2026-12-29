@@ -799,6 +799,15 @@ use rstest_reuse::{self, apply, template};
 #[case("|abc", "\".yy\"0p", "|abc")]
 #[case("|abc def", "\"/p", "|abc def")]
 #[case("|abc", "\".x", "|abc")]
+// lo que no se puede guardar no se borra, pero el cursor va a su inicio
+#[case("abc |def", "\".db", "|abc def")]
+#[case("abc d|ef", "\".diw", "abc |def")]
+#[case("abc d|ef", "\".yiw", "abc |def")]
+#[case("ab|c\ndef", "j\".dk", "ab|c\ndef")]
+#[case("ab|c\ndef", "\".dj", "ab|c\ndef")]
+// lo que no toca el registro no lo mira
+#[case("abc d|ef", "\".g~iw", "abc |DEF")]
+#[case("abc d|ef", "\".>>", "|\tabc def")]
 // ". pega lo último insertado tecleándolo de nuevo
 #[case("|abc", "ihola<Esc>\".p", "holahol|aabc")]
 #[case("|abc", "ihola<Esc>$\".P", "holaabhol|ac")]

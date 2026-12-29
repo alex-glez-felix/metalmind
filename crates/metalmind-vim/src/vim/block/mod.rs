@@ -114,7 +114,7 @@ impl Vim {
         } = operation;
         let how = match operator {
             // Como vim, `".d` no opera, pero el cursor ya fue a la esquina.
-            _ if register.is_some_and(|name| !name.is_writable()) => {
+            _ if operator.cuts() && register.is_some_and(|name| !name.is_writable()) => {
                 *t.selections = at_corners(blocks, t.buffer, t.pane.viewport.columns());
                 self.fail();
                 return Ok(());
