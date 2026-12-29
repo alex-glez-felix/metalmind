@@ -7,7 +7,7 @@ use metalmind_buffer::{Selection, Selections, Splice};
 use super::Vim;
 use crate::Target;
 use crate::jumplist::{Direction, FileId, Jump, Landing};
-use crate::lines::{clamp_normal, first_non_blank, last_char};
+use crate::lines::{clamp_normal, line_beginning};
 use crate::mark::BufferMark;
 use crate::{KeyOutcome, Mode, VimError};
 
@@ -64,8 +64,7 @@ impl Vim {
         self.cursor_moved();
         let offset = t.buffer.offset_at_point(landing.point);
         let head = if landing.first_non_blank {
-            let line = t.buffer.line_of(offset);
-            first_non_blank(t.buffer, line).min(last_char(t.buffer, line))
+            line_beginning(t.buffer, t.buffer.line_of(offset))
         } else {
             clamp_normal(t.buffer, offset)
         };

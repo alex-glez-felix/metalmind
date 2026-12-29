@@ -10,7 +10,7 @@ use crate::Target;
 use crate::columns::Columns;
 use crate::ex;
 use crate::indent::{self, Shift};
-use crate::lines::{Want, first_non_blank, last_char};
+use crate::lines::{Want, line_beginning};
 use crate::register::{Clipboard, Register, RegisterName, Write};
 use crate::vim::Vim;
 use crate::{CommandError, VimError};
@@ -267,7 +267,7 @@ fn at_column(buffer: &Buffer, columns: Columns, want: Want, line: usize) -> Sele
 
 /// El primer no blanco de `line`, sin pasar del último carácter.
 pub(super) fn line_start_cursor(buffer: &Buffer, line: usize) -> Selection {
-    Selection::cursor(first_non_blank(buffer, line).min(last_char(buffer, line)))
+    Selection::cursor(line_beginning(buffer, line))
 }
 
 fn lines_register(buffer: &Buffer, lines: &RangeInclusive<usize>) -> Register {

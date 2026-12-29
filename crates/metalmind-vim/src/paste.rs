@@ -4,7 +4,7 @@ use metalmind_buffer::{
     Bias, Buffer, ByteOffset, Edit, EditMap, PerSelection, Selection, Selections,
 };
 
-use crate::lines::{clamp_normal, first_non_blank};
+use crate::lines::{clamp_normal, line_beginning};
 use crate::operator::content;
 use crate::register::Register;
 use crate::span::{Extent, Region};
@@ -20,7 +20,7 @@ pub(crate) fn paste(
     side: PasteSide,
     count: usize,
 ) -> Result<Selections, VimError> {
-    if repeated(register, count, register.is_linewise()).is_empty() {
+    if register.is_empty() {
         return Ok(selections.clone());
     }
     buffer.begin_transaction(selections.clone())?;
@@ -29,8 +29,8 @@ pub(crate) fn paste(
     Ok(after)
 }
 
-/// Como [`paste`], dentro de una transacción ya abierta; `side_of` dice de
-/// qué lado del cursor pega cada selección.
+/// Como [`paste`], dentro de una transacción ya abierta y con un registro que
+/// no está vacío; `side_of` dice de qué lado del cursor pega cada selección.
 pub(crate) fn put(
     buffer: &mut Buffer,
     selections: &Selections,
@@ -40,9 +40,6 @@ pub(crate) fn put(
 ) -> Result<Selections, VimError> {
     let linewise = register.is_linewise();
     let text = repeated(register, count, linewise);
-    if text.is_empty() {
-        return Ok(selections.clone());
-    }
     let insertions = selections.map_to(|selection| {
         let side = side_of(selection);
         (
@@ -99,7 +96,7 @@ fn cursor_after(
             PasteSide::After => buffer.line_of(start) + 1,
             PasteSide::Before => buffer.line_of(start),
         };
-        return first_non_blank(buffer, first_pasted);
+        return line_beginning(buffer, first_pasted);
     }
     // Lo pegado puede empezar con un salto de línea, al final de la línea.
     if register.text.contains('\n') {
@@ -165,8 +162,8 @@ impl Replacement {
     fn cursor_after(&self, buffer: &Buffer, map: &EditMap) -> Selection {
         let start = map.map(self.range.start, Bias::Before);
         let offset = if self.lines {
-            first_non_blank(buffer, buffer.line_of(start) + usize::from(self.split))
-        } else if self.text.contains('\n') {
+            line_beginning(buffer, buffer.line_of(start) + usize::from(self.split))
+        } else if self.text.is_empty() || self.text.contains('\n') {
             clamp_normal(buffer, start)
         } else {
             buffer.prev_boundary(map.map(self.range.start, Bias::After))

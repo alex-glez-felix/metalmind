@@ -5,7 +5,7 @@
 use metalmind_buffer::{Buffer, BufferError, ByteOffset, LineAnchor, Splice};
 
 use crate::jumplist::{FileId, Jump};
-use crate::lines::{clamp_normal, first_non_blank, last_char};
+use crate::lines::{clamp_normal, line_beginning};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MarkName {
@@ -197,6 +197,5 @@ pub(crate) fn destination(buffer: &Buffer, offset: ByteOffset, exact: bool) -> B
     if exact {
         return clamp_normal(buffer, offset);
     }
-    let line = buffer.line_of(offset);
-    first_non_blank(buffer, line).min(last_char(buffer, line))
+    line_beginning(buffer, buffer.line_of(offset))
 }

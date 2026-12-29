@@ -5,7 +5,7 @@ use metalmind_buffer::{ByteOffset, Goal, Selection};
 
 use super::Vim;
 use super::dispatch::move_cursors;
-use crate::lines::{self, Want, at_byte_column, clamp_normal, last_char, tab_end};
+use crate::lines::{Want, at_byte_column, clamp_normal, line_beginning, tab_end};
 use crate::motion::vertical;
 use crate::scroll::Shift;
 use crate::{Place, Scroll, Sideways, Target, VimError};
@@ -153,8 +153,7 @@ impl Vim {
         if first_non_blank {
             let visual = self.in_visual();
             *t.selections = t.selections.map(|s| {
-                let line = t.buffer.line_of(s.head);
-                let head = lines::first_non_blank(t.buffer, line).min(last_char(t.buffer, line));
+                let head = line_beginning(t.buffer, t.buffer.line_of(s.head));
                 Selection {
                     goal: Goal::None,
                     ..moved_head(s, head, visual)

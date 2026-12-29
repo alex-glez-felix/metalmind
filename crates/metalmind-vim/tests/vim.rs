@@ -295,6 +295,16 @@ use rstest_reuse::{self, apply, template};
 #[case("|  ab\ncd", "yyjp", "  ab\ncd\n  |ab")]
 #[case("he|llo", "xp", "hel|lo")]
 #[case("|ab\ncd", "ddp", "cd\n|ab")]
+// una línea vacía en el registro también es una línea
+#[case("|\nabc", "yyp", "\n|\nabc")]
+#[case("|\nabc", "yyP", "|\n\nabc")]
+#[case("|\nabc", "yyj$p", "\nabc\n|")]
+#[case("a|b\n\ncd", "jddp", "ab\ncd\n|")]
+#[case("a|b\n\ncd", "jddP", "ab\n|\ncd")]
+// si lo pegado por líneas solo tiene blancos, el cursor va al último
+#[case("  |  \nabc", "yyp", "    \n   | \nabc")]
+#[case("  |  \nabc", "yyP", "   | \n    \nabc")]
+#[case("\t|\nabc", "yy2p", "\t\n|\t\n\t\nabc")]
 #[case("|abc", "x2P", "a|abc")]
 #[case("a|b", "p", "a|b")]
 #[case("|b\nac", "v$ojyp", "|b\na\nac")]

@@ -53,6 +53,11 @@ impl Register {
         self.shape == Shape::Lines
     }
 
+    /// Si pegarlo no agrega nada. Una línea vacía sí agrega una línea.
+    pub fn is_empty(&self) -> bool {
+        self.shape == Shape::Chars && self.text.is_empty()
+    }
+
     /// Con varias selecciones, cada trozo va en su propia línea.
     pub fn from_regions<'a>(
         buffer: &Buffer,

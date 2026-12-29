@@ -7,7 +7,7 @@ use metalmind_buffer::{
 use crate::VimError;
 use crate::columns::Columns;
 use crate::indent::{Indent, Shift};
-use crate::lines::{Want, clamp_normal, first_non_blank, in_indent, is_blank, last_char};
+use crate::lines::{Want, clamp_normal, in_indent, is_blank, line_beginning};
 use crate::register::Register;
 use crate::shift;
 use crate::span::{Extent, Missed, Region};
@@ -208,7 +208,7 @@ impl Plan {
             (Region::Lines { .. }, Cut::Delete) => {
                 let line = buffer.line_of(start);
                 if self.adjusted {
-                    Selection::cursor(first_non_blank(buffer, line).min(last_char(buffer, line)))
+                    Selection::cursor(line_beginning(buffer, line))
                 } else {
                     let offset = self.want.offset_on(buffer, line, self.columns);
                     Selection::cursor(offset).with_goal(self.want.goal())
