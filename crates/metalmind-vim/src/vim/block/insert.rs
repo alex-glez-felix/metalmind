@@ -9,7 +9,13 @@ use crate::VimError;
 use crate::block::{self, Block, BlockEdit, Pending, Writers};
 use crate::dot::{BlockChange, Change, Dot};
 use crate::insert::left_of;
-use crate::lines::clamp_normal;
+use crate::lines::{at_byte_column, clamp_normal};
+
+/// La línea de `offset` y su byte en ella.
+fn line_and_byte(buffer: &Buffer, offset: ByteOffset) -> (usize, usize) {
+    let line = buffer.line_of(offset);
+    (line, offset.get() - buffer.line_start(line).get())
+}
 
 impl Vim {
     /// `I` o `A`; con count, lo escrito se repite antes de copiarse a las
@@ -25,8 +31,9 @@ impl Vim {
     }
 
     /// Al salir de Insert con `<Esc>`, lo escrito en la primera línea de cada
-    /// bloque se repite en las demás. Devuelve dónde quedan los cursores si
-    /// `I` o `A` los llevan a la esquina del bloque.
+    /// bloque se repite en las demás. Devuelve dónde quedan los cursores: con
+    /// `I` o `A`, en la esquina del bloque; si no, como en vim, en el mismo
+    /// byte de su línea aunque una copia haya corrido el texto.
     pub(in crate::vim) fn replicate_in_block(
         &mut self,
         t: &mut Target<'_>,
@@ -39,23 +46,23 @@ impl Vim {
         else {
             return Ok(None);
         };
-        let returns = finishes.iter().any(|finish| finish.cursor.is_some());
         let (edits, cursors): (Vec<_>, Vec<_>) = finishes
             .into_iter()
             .zip(t.selections.iter())
             .map(|(finish, selection)| {
-                let left = || left_of(t.buffer, selection.head);
-                (finish.edits, finish.cursor.unwrap_or_else(left))
+                let left = line_and_byte(t.buffer, left_of(t.buffer, selection.head));
+                (finish.edits, (finish.cursor, left))
             })
             .unzip();
         let edits = edits.into_iter().flatten();
+        // Lo repetido no trae saltos de línea: las líneas siguen siendo las mismas.
         let map = t.buffer.apply(block::without_overlaps(edits))?;
-        if !returns {
-            return Ok(None);
-        }
         let cursors = cursors
             .into_iter()
-            .map(|cursor| map.map(cursor, Bias::Before));
+            .map(|(corner, (line, byte))| match corner {
+                Some(corner) => map.map(corner, Bias::Before),
+                None => at_byte_column(t.buffer, line, byte),
+            });
         Ok(cursors_at(t.buffer, cursors.collect()))
     }
 
@@ -99,10 +106,10 @@ impl Vim {
             .collect();
         t.buffer
             .begin_transaction(at_corners(blocks, t.buffer, t.pane.viewport.columns()))?;
-        let column_of = |buffer: &Buffer, offset: ByteOffset| {
-            offset.get() - buffer.line_start(buffer.line_of(offset)).get()
-        };
-        let columns_before: Vec<usize> = plans.iter().map(|p| column_of(t.buffer, p.at)).collect();
+        let columns_before: Vec<usize> = plans
+            .iter()
+            .map(|plan| line_and_byte(t.buffer, plan.at).1)
+            .collect();
         let (cursors, map) = block::apply(t.buffer, &plans)?;
         let (cursors, pending): (Vec<_>, Vec<_>) = blocks
             .iter()
@@ -110,7 +117,7 @@ impl Vim {
             .zip(plans.iter().zip(columns_before))
             .map(|((block, (cursor, corner)), (plan, column))| {
                 // Lo que otro bloque borró antes en la misma línea corre la esquina.
-                let now = column_of(t.buffer, map.map(plan.at, Bias::Before));
+                let (_, now) = line_and_byte(t.buffer, map.map(plan.at, Bias::Before));
                 let corner = corner.saturating_sub(column.saturating_sub(now));
                 let cursor = clamp_normal(t.buffer, cursor);
                 let start = Pending::change(t.buffer, *block, cursor, corner, columns);

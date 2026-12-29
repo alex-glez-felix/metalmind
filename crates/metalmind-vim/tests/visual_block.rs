@@ -111,6 +111,16 @@ use rstest_reuse::{self, apply, template};
 #[case("a|bc\ndef\nghi", "<C-v>jlcX<C-c>", "a|X\nd\nghi")]
 #[case("a|bc\ndef\nghi", "<C-v>lcX<Esc>", "a|X\ndef\nghi")]
 #[case("ab|c\nd\nefg", "<C-v>jjcX<Esc>", "ab|X\nd\nefX")]
+// si el cursor salió de la primera línea, queda en su mismo byte aunque una
+// copia corra el texto, y nunca a media letra
+#[case("a|b\ncd\nef", "<C-v>jjcx<CR>日本<Esc>", "ax\nx|日本\ncx\ne")]
+#[case("a|b\ncd\nef", "<C-v>jjcx<CR>日本<Esc>iz<Esc>", "ax\nx|z日本\ncx\ne")]
+#[case("|\n", "<C-v>jc<CR>日<Esc>", "\n|日\n")]
+#[case("|\n", "<C-v>jc<CR>日<Esc>diw", "\n|\n")]
+#[case("|\n", "<C-v>jc<CR>日<Esc>dw", "\n|\n")]
+#[case("|\n", "<C-v>jc<CR>日<Esc>ix<Esc>", "\n|x日\n")]
+#[case("|ab\ncd", "<C-v>jcxyz<CR>日本<Esc>", "xyz\nxy|日本b\nd")]
+#[case("|ab\ncd", "<C-v>jcx<CR>abcdef<Esc>", "x\nabcde|fb\nd")]
 #[case("ab|c\nd\nefg", "<C-v>jj$cX<Esc>", "ab|X\nd\nefX")]
 #[case("a|bc\ndef\nghi", "<C-v>jlcX<BS><BS>Y<Esc>", "|Y\nd\nghi")]
 #[case("a|bc\ndef\nghi", "<C-v>jlcX<CR>Y<Esc>", "aX\n|YX\nd\nghi")]
