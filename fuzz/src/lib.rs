@@ -122,6 +122,19 @@ impl<'a> Arbitrary<'a> for FuzzMark {
 }
 
 impl Chord {
+    /// Si su última tecla es un nombre y no un comando: el `1` de `"1` no es
+    /// parte del count que siga.
+    fn ends_in_argument(&self) -> bool {
+        matches!(
+            self,
+            Self::Register(_)
+                | Self::Record(_)
+                | Self::Play(_)
+                | Self::SetMark(_)
+                | Self::JumpToMark { .. }
+        )
+    }
+
     #[must_use]
     pub fn keys(&self) -> Vec<Key> {
         match self {
@@ -279,6 +292,9 @@ impl Host {
                         return;
                     }
                     self.press(vim, key);
+                }
+                if chord.ends_in_argument() {
+                    self.counts = CountLimit::default();
                 }
             }
             Input::Paste(text) => {
