@@ -337,8 +337,7 @@ impl Session {
     ) -> Result<(), VimError> {
         let grown = buffer.len().get().saturating_sub(self.len_before);
         check_steps(self.dot.typed.len().max(1) * copies, times)?;
-        let items = self.items_opened().saturating_mul(times);
-        check_list_items(items, cursors, buffer.line_count())?;
+        check_list_items(self.items_opened(), times, cursors, buffer.line_count())?;
         check_growth(grown.div_ceil(cursors) * copies, times)
     }
 

@@ -28,11 +28,21 @@ pub(crate) fn check_steps(steps: usize, times: usize) -> Result<(), VimError> {
     check(steps, times, MAX_STEPS)
 }
 
-/// Si caben `items` ítems de lista más en cada uno de `cursors` cursores de
-/// una nota de `lines` líneas.
-pub(crate) fn check_list_items(items: usize, cursors: usize, lines: usize) -> Result<(), VimError> {
-    let lines_on_average = lines.saturating_add(items.saturating_mul(cursors) / 2);
-    check(lines_on_average, items, MAX_LINES_READ)
+/// Si cabe abrir `times` veces `items` ítems de lista en cada uno de
+/// `cursors` cursores de una nota de `lines` líneas.
+pub(crate) fn check_list_items(
+    items: usize,
+    times: usize,
+    cursors: usize,
+    lines: usize,
+) -> Result<(), VimError> {
+    let opened = items.saturating_mul(times);
+    let lines_on_average = lines.saturating_add(opened.saturating_mul(cursors) / 2);
+    check(
+        items.saturating_mul(lines_on_average),
+        times,
+        MAX_LINES_READ,
+    )
 }
 
 /// Lo que va creciendo el texto con un count, línea por línea.
@@ -61,5 +71,25 @@ fn check(size: usize, times: usize, max: usize) -> Result<(), VimError> {
         Err(VimError::TextTooLong)
     } else {
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_items_opened_once_always_fit() {
+        assert_eq!(check_list_items(3000, 1, 1, 1), Ok(()));
+        assert_eq!(check_list_items(90, 1, 1, 50_000), Ok(()));
+        assert_eq!(check_list_items(usize::MAX, 1, 9, usize::MAX), Ok(()));
+    }
+
+    #[test]
+    fn repeated_list_items_count_every_line_they_read() {
+        assert_eq!(check_list_items(1, 2800, 1, 1), Ok(()));
+        let too_long = Err(VimError::TextTooLong);
+        assert_eq!(check_list_items(1, 3000, 1, 1), too_long);
+        assert_eq!(check_list_items(1500, 2, 1, 1), too_long);
     }
 }

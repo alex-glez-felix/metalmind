@@ -242,7 +242,8 @@ impl Vim {
             let outcome = self.process(key, t)?;
             // Vim corta con `ctrl-c` una macro que se llama a sí misma sin
             // fallar nunca; aquí no hay cómo interrumpirla.
-            if self.playback.played >= MAX_STEPS || self.outgrew(t.buffer) {
+            let too_long = self.outgrew(t.buffer);
+            if self.playback.played >= MAX_STEPS || too_long {
                 self.playback.clear();
                 self.finish_incomplete(t)?;
             }
@@ -258,6 +259,9 @@ impl Vim {
                     | KeyOutcome::Unbound
             ) {
                 for_host = Some(outcome);
+            }
+            if too_long {
+                for_host = Some(KeyOutcome::InvalidCommand(CommandError::TextTooLong));
             }
             if self.failed {
                 self.playback.clear();

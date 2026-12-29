@@ -13,7 +13,8 @@
 )]
 mod support;
 
-use metalmind_vim::{CommandError, KeyOutcome};
+use metalmind_syntax::Rows;
+use metalmind_vim::{CommandError, DocState, KeyOutcome};
 use pretty_assertions::assert_eq;
 use rstest::rstest;
 
@@ -107,6 +108,21 @@ fn a_list_does_not_open_items_for_hours(
     assert_eq!(editor.cursors(), after);
 }
 
+/// Sin count no se repite nada: no hay nada que rechazar, tampoco con `.` ni
+/// en una macro.
+#[test]
+fn a_list_typed_once_in_a_long_note_always_fits() {
+    let mut editor = support::Editor::new(&format!("|- ab{}", "\n\nab".repeat(25_000)));
+    // Pintado, como en la app: sin eso cada ítem calcula el estilo de cero.
+    editor.doc = DocState::painted(&editor.buffer, Rows::uniform(1));
+    let lines = editor.buffer.line_count();
+    let typed = format!("A{}<Esc>", "<CR>x".repeat(90));
+    for (times, keys) in [&*typed, ".", "qa.q", "@a"].iter().enumerate() {
+        assert_ne!(editor.keys(keys), Some(TOO_LONG), "en la vuelta {times}");
+        assert_eq!(editor.buffer.line_count(), lines + 90 * (times + 1));
+    }
+}
+
 /// Con `tabstop` 8 y `shiftwidth` 7, dos niveles son un tab y seis espacios.
 #[rstest]
 #[case::lineas("VG2>")]
@@ -156,12 +172,13 @@ fn pasting_once_has_no_limit() {
 /// Aquí el count es chico, pero cada vuelta duplica el texto.
 #[rstest]
 #[case::macro_("qaVggyGpGq", "40@a")]
+#[case::macro_en_normal("qaVggyGpGq", ":normal 40@a<CR>")]
 #[case::normal("", ":1,40normal ggyGGp<CR>")]
 #[case::global("", ":g/x/normal ggyGGp<CR>")]
 fn what_doubles_the_text_stops(#[case] setup: &str, #[case] keys: &str) {
     let mut editor = support::Editor::new(&format!("|{}", vec!["x"; 40].join("\n")));
     editor.keys(setup);
-    editor.keys(keys);
+    assert_eq!(editor.keys(keys), Some(TOO_LONG));
     let len = editor.buffer.len().get();
     assert!((1 << 22..1 << 24).contains(&len), "quedó en {len} bytes");
     assert!(!editor.buffer.has_open_transaction());
@@ -243,10 +260,23 @@ fn a_macro_cut_inside_insert_leaves_it() {
     let mut editor = support::Editor::new(&format!("|{line}"));
     editor.keys("yyqapix<Esc>q");
     let recorded = editor.buffer.len();
-    editor.keys("9@a");
+    assert_eq!(editor.keys("9@a"), Some(TOO_LONG));
     assert_eq!(support::mode_name(editor.vim.mode()), "n");
     assert!(!editor.buffer.has_open_transaction());
     assert_eq!(editor.buffer.len().get(), recorded.get() + (1 << 22) + 1);
     editor.keys("u");
     assert_eq!(editor.buffer.len(), recorded);
+}
+
+/// Un cursor a media letra sería un bug, pero no debe colgar la app.
+#[rstest]
+fn words_end_with_the_cursor_inside_a_letter(
+    #[values("diw", "yaw", "w", "b", "e", "ge", "viw<Esc>", "diW")] keys: &str,
+    #[values(1, 2, 4, 5)] at: usize,
+) {
+    use metalmind_buffer::{ByteOffset, Selection, Selections};
+
+    let mut editor = support::Editor::new("|日本");
+    editor.selections = Selections::new([Selection::cursor(ByteOffset::new(at))]).unwrap();
+    editor.keys(keys);
 }
