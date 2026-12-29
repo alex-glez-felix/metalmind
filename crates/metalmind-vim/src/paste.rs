@@ -121,7 +121,11 @@ pub(crate) fn replace(
     register: &Register,
     count: usize,
 ) -> Result<Selections, VimError> {
-    check_growth(register.pasted_len() * targets.iter().len(), count)?;
+    let bytes = targets.iter().map(|target| match target.region {
+        Region::Lines { .. } => register.text.len() + 1,
+        Region::Chars(_) => register.pasted_len(),
+    });
+    check_growth(bytes.sum(), count)?;
     let replacements = targets.map(|target| Replacement::new(buffer, target, register, count));
     buffer.begin_transaction(targets.to_selections(|target| Selection::cursor(target.start)))?;
     let map = buffer.apply(without_overlaps(&replacements))?;

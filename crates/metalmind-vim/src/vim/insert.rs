@@ -61,10 +61,12 @@ impl Vim {
     ) -> Result<(), VimError> {
         let count = self.count.take();
         self.reset();
+        let len_before = t.buffer.len().get();
         let typing = self.typing(t).lists_if(list);
         let (entered, list) = insert::enter(t.buffer, t.selections, at, typing, t.doc)?;
         *t.selections = entered;
-        self.start_insert(Dot::new(Change::Insert { at, list }, count, None));
+        let dot = Dot::new(Change::Insert { at, list }, count, None);
+        self.start_insert(dot, len_before);
         Ok(())
     }
 
@@ -76,9 +78,10 @@ impl Vim {
         }
     }
 
-    /// Pasa a Insert con la transacción ya abierta por quien empezó `dot`.
-    pub(super) fn start_insert(&mut self, dot: Dot) {
-        self.insert = Some(Session::new(dot));
+    /// Pasa a Insert con la transacción ya abierta por quien empezó `dot`,
+    /// cuando el texto medía `len_before`.
+    pub(super) fn start_insert(&mut self, dot: Dot, len_before: usize) {
+        self.insert = Some(Session::new(dot, len_before));
         self.mode = Mode::Insert;
     }
 

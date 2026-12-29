@@ -33,7 +33,8 @@ const TOO_LONG: KeyOutcome = KeyOutcome::InvalidCommand(CommandError::TextTooLon
 #[case::p_de_un_bloque_sobre_otro("|ab\ncd", "<C-v>jy<C-v>j", "99999999p", "|ab\ncd")]
 #[case::sangria("a|b\ncd", "Vj", "99999999>", "a|b\ncd")]
 #[case::sangria_de_un_bloque("a|b\ncd", "<C-v>j", "99999999>", "a|b\ncd")]
-#[case::lo_ultimo_insertado("|ab", "ix<Esc>", "99999999\".p", "|xab")]
+#[case::p_de_caracteres_en_v("|ab", "ylV", "4194304p", "|ab")]
+#[case::p_de_un_registro_vacio_en_v("|ab", "qaqV", "\"a99999999p", "|ab")]
 #[case::punto("|ab", "ylp", "99999999.", "a|ab")]
 #[case::digitos_de_mas("|ab", "yl", "99999999999999999999999999p", "|ab")]
 fn a_count_that_does_not_fit_edits_nothing(
@@ -56,6 +57,7 @@ fn a_count_that_does_not_fit_edits_nothing(
 #[case::linea_nueva("|ab", "99999999ox<Esc>", "ab\n|x")]
 #[case::item_de_lista("- |ab", "99999999ox<Esc>", "- ab\n- |x")]
 #[case::bloque("|ab\ncd", "<C-v>j99999999Ix<Esc>", "|xab\nxcd")]
+#[case::lo_ultimo_insertado("|ab", "ix<Esc>99999999\".p", "x|xab")]
 #[case::pegado("|ab", "99999999i<PasteStart>xy<PasteEnd><Esc>", "x|yab")]
 fn an_insert_count_that_does_not_fit_types_once(
     #[case] before: &str,
@@ -78,13 +80,53 @@ fn a_block_counts_every_line_it_fills() {
     assert_eq!(editor.buffer.len().get(), lines.len() + 2000);
 }
 
+/// Un ítem que sigue copia su marcador y sus espacios en cada línea.
+#[rstest]
+#[case::abre_un_item("$10000o<Esc>")]
+#[case::parte_un_item("$10000i<CR>x<Esc>")]
+#[case::lo_ultimo_insertado("$i<CR>x<Esc>10000\".p")]
+fn a_continued_list_counts_its_marker(#[case] keys: &str) {
+    let item = format!("-{}ab", " ".repeat(1 << 16));
+    let mut editor = support::Editor::new(&format!("|{item}"));
+    assert_eq!(editor.keys(keys), Some(TOO_LONG));
+    assert!(editor.buffer.len().get() < 4 * item.len());
+}
+
+/// Con `tabstop` 8 y `shiftwidth` 7, dos niveles son un tab y seis espacios.
+#[rstest]
+#[case::lineas("VG2>")]
+#[case::bloque("<C-v>G2>")]
+fn an_uneven_indent_counts_its_spaces(#[case] keys: &str) {
+    let lines = vec!["a"; 610_000].join("\n");
+    let mut editor = support::Editor::new(&format!("|{lines}"));
+    editor.vim.set_indent(metalmind_vim::Indent {
+        shiftwidth: std::num::NonZeroUsize::new(7).unwrap(),
+        expandtab: false,
+    });
+    assert_eq!(editor.keys(keys), Some(TOO_LONG));
+    assert_eq!(editor.buffer.len().get(), lines.len());
+}
+
+/// Con tabs, un nivel de 64 columnas son 8 bytes: se cuentan los bytes.
+#[test]
+fn a_wide_indent_with_tabs_counts_bytes() {
+    let lines = vec!["a"; 40_000].join("\n");
+    let mut editor = support::Editor::new(&format!("|{lines}"));
+    editor.vim.set_indent(metalmind_vim::Indent {
+        shiftwidth: std::num::NonZeroUsize::new(64).unwrap(),
+        expandtab: false,
+    });
+    editor.keys("VG2>");
+    assert_eq!(editor.buffer.len().get(), lines.len() + 16 * 40_000);
+}
+
 #[test]
 fn a_large_count_that_fits_still_runs() {
     let mut editor = support::Editor::new("|ab");
     editor.keys("yl1000000p");
     assert_eq!(editor.buffer.len().get(), 1_000_002);
-    editor.keys("u100000ix<Esc>");
-    assert_eq!(editor.buffer.len().get(), 100_002);
+    editor.keys("u1000000ix<Esc>");
+    assert_eq!(editor.buffer.len().get(), 1_000_002);
 }
 
 /// Una sola vez siempre cabe, por grande que sea el registro.
@@ -137,4 +179,37 @@ fn the_fuzz_input_that_ran_out_of_memory() {
     let mut editor = support::Editor::new("|");
     editor.keys("t?中中1Yu3V333333333>>\ta<CR>");
     assert!(editor.buffer.len().get() < 100);
+}
+
+/// Una macro que se pausa en cada `:w` sigue contando desde donde empezó.
+#[test]
+fn a_macro_keeps_its_limit_across_pauses() {
+    let mut editor = support::Editor::app(&format!("|{}", "x".repeat(1 << 20)));
+    editor.keys("yyqap:w<CR>q");
+    editor.keys("100@a");
+    let mut pauses = 1;
+    while editor
+        .run(metalmind_vim::Vim::resume_macro)
+        .unwrap()
+        .is_some()
+    {
+        pauses += 1;
+    }
+    assert!(pauses < 8, "siguió {pauses} veces");
+}
+
+/// Si se corta a medio Insert, sale como con `<Esc>`: `u` deshace todo.
+#[test]
+fn a_macro_cut_inside_insert_leaves_it() {
+    // `p` agrega justo 4 MiB, que caben; la `x` ya no.
+    let line = "a".repeat((1 << 22) - 1);
+    let mut editor = support::Editor::new(&format!("|{line}"));
+    editor.keys("yyqapix<Esc>q");
+    let recorded = editor.buffer.len();
+    editor.keys("9@a");
+    assert_eq!(support::mode_name(editor.vim.mode()), "n");
+    assert!(!editor.buffer.has_open_transaction());
+    assert_eq!(editor.buffer.len().get(), recorded.get() + (1 << 22) + 1);
+    editor.keys("u");
+    assert_eq!(editor.buffer.len(), recorded);
 }

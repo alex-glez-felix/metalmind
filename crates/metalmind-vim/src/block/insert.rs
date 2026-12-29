@@ -23,7 +23,7 @@ pub(crate) enum Insertion {
 
 /// Lo que se mide de la primera línea al entrar a Insert, para saber al
 /// salir qué se escribió.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Pending {
     insertion: Insertion,
     block: Block,
@@ -34,9 +34,8 @@ pub(crate) struct Pending {
     /// El byte de la esquina del bloque en la primera línea, donde vuelve
     /// el cursor.
     corner: usize,
-    /// La primera línea al empezar a escribir, y el byte donde se escribe.
-    pub(super) line: String,
-    pub(super) at: usize,
+    /// El byte de la primera línea donde se escribe, antes del relleno de `A`.
+    at: usize,
 }
 
 /// Dónde empieza Insert y los espacios que `A` agrega ahí antes si la
@@ -61,7 +60,7 @@ impl Pending {
         let mut pre_textlen = text.len() - piece.textcol;
         let corner = columns.byte_at(&text, block.start, true);
         let mut at = corner;
-        let mut padding = String::new();
+        let mut padding = None;
         if append {
             pre_textlen -= piece.textlen;
             let after = piece.textcol + piece.textlen;
@@ -69,26 +68,23 @@ impl Pending {
                 at = after.min(text.len());
             }
             if piece.is_short && !block.to_line_end {
-                padding = " ".repeat(piece.endspaces);
+                let spaces = " ".repeat(piece.endspaces);
+                padding = Some(Edit::insert(line_start + at, spaces));
                 piece.textlen += piece.endspaces;
             }
         }
-        let mut line = text.into_owned();
-        line.insert_str(at, &padding);
         let pending = Self {
             insertion,
             block,
             piece,
             pre_textlen,
             corner,
-            line,
-            at: at + padding.len(),
+            at,
         };
-        let at = line_start + at;
         Start {
             pending,
-            at,
-            padding: (!padding.is_empty()).then(|| Edit::insert(at, padding)),
+            at: line_start + at,
+            padding,
         }
     }
 
@@ -119,7 +115,6 @@ impl Pending {
             piece,
             pre_textlen: text.len(),
             corner,
-            line: text.into_owned(),
             at,
         };
         Start {
@@ -135,6 +130,10 @@ impl Pending {
 
     pub fn first_line(&self) -> usize {
         self.block.first
+    }
+
+    pub fn at(&self) -> usize {
+        self.at
     }
 
     pub fn line_count(&self) -> usize {

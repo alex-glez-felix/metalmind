@@ -287,36 +287,24 @@ impl Typed {
     }
 }
 
-/// Si volver a teclear `typed` `times` veces cabe, cuando cada vez queda en
-/// `copies` lugares.
-pub(crate) fn check_retyping(typed: &[Typed], times: usize, copies: usize) -> Result<(), VimError> {
-    let bytes: usize = typed
-        .iter()
-        .map(|typed| match typed {
-            Typed::Text(text) => text.len(),
-            Typed::Newline { .. } | Typed::Cell(_) => 1,
-            Typed::Backspace => 0,
-        })
-        .sum();
-    check_steps(typed.len() * copies, times)?;
-    check_growth(bytes * copies, times)
-}
-
 /// Una pasada por Insert: el cambio que la abrió y lo tecleado desde
 /// entonces. Al salir con `<Esc>` el count lo repite; al cerrarse queda como
 /// el cambio que repite `.`.
 #[derive(Debug)]
 pub(crate) struct Session {
     dot: Dot,
+    /// Lo que medía el texto antes de empezar, sin la línea que abrió `o`.
+    len_before: usize,
     /// Tras mover el cursor por fuera, el count ya no repite nada y lo que se
     /// teclee empieza otro cambio, como un `i` ahí (`stop_arrow` de vim).
     cursor_moved: bool,
 }
 
 impl Session {
-    pub(crate) fn new(dot: Dot) -> Self {
+    pub(crate) fn new(dot: Dot, len_before: usize) -> Self {
         Self {
             dot,
+            len_before,
             cursor_moved: false,
         }
     }
@@ -335,6 +323,21 @@ impl Session {
 
     pub(crate) fn cursor_moved(&mut self) {
         self.cursor_moved = true;
+    }
+
+    /// Si repetir lo tecleado hasta `times` veces cabe, cuando cada cursor lo
+    /// deja en `copies / cursors` líneas. Lo que ocupa se mide en el texto:
+    /// un salto de línea también copia el marcador de una lista.
+    pub(crate) fn check_repeats(
+        &self,
+        buffer: &Buffer,
+        times: usize,
+        cursors: usize,
+        copies: usize,
+    ) -> Result<(), VimError> {
+        let grown = buffer.len().get().saturating_sub(self.len_before);
+        check_steps(self.dot.typed.len().max(1) * copies, times)?;
+        check_growth(grown.div_ceil(cursors) * copies, times)
     }
 
     /// Lo que el count pide repetir al salir con `<Esc>`. Las repeticiones de
@@ -361,10 +364,7 @@ impl Session {
         };
         let opening = typing.lists_if(list);
         let times = self.dot.count.unwrap_or(1);
-        check_retyping(&self.dot.typed, times, copies)?;
-        if opens_line {
-            check_steps(copies, times)?;
-        }
+        self.check_repeats(buffer, times, selections.iter().len(), copies)?;
         for _ in 1..times {
             if opens_line {
                 (selections, _) = newline(buffer, &selections, opening, false, doc)?;

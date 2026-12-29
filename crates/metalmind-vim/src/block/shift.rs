@@ -8,12 +8,15 @@ use metalmind_buffer::{Buffer, Edit};
 use super::Block;
 use super::plan::Plan;
 use super::prep::{Piece, Purpose, is_white, prep};
+use crate::VimError;
 use crate::columns::Columns;
 use crate::indent::{Indent, Shift};
+use crate::limit::Growth;
 
 /// Las ediciones de cada línea que llega al bloque; las vacías y las que
 /// terminan antes de su borde izquierdo no cambian. `at` es el inicio de la
-/// primera línea: el cursor vuelve a su byte de antes, como en vim.
+/// primera línea: el cursor vuelve a su byte de antes, como en vim. `growth`
+/// es lo que llevan entre todos los bloques.
 pub(crate) fn shift(
     buffer: &Buffer,
     block: &Block,
@@ -21,7 +24,8 @@ pub(crate) fn shift(
     levels: usize,
     columns: Columns,
     indent: Indent,
-) -> Plan {
+    growth: &mut Growth,
+) -> Result<Plan, VimError> {
     let purpose = match shift {
         Shift::Right => Purpose::ShiftRight,
         Shift::Left => Purpose::ShiftLeft,
@@ -38,15 +42,16 @@ pub(crate) fn shift(
             Shift::Left => left(&text, &piece, block, indent.levels_width(levels), columns),
         };
         if text.get(range.clone()) != Some(new.as_str()) {
+            growth.add(new.len().saturating_sub(range.len()))?;
             let start = buffer.line_start(line);
             edits.push(Edit::replace(start + range.start..start + range.end, new));
         }
     }
-    Plan {
+    Ok(Plan {
         edits,
         at: buffer.line_start(block.first),
         shift: 0,
-    }
+    })
 }
 
 /// Junta los blancos que tocan el borde izquierdo con los `width` que se

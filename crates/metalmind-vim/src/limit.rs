@@ -24,6 +24,27 @@ pub(crate) fn check_steps(steps: usize, times: usize) -> Result<(), VimError> {
     check(steps, times, MAX_STEPS)
 }
 
+/// Lo que va creciendo el texto con un count, línea por línea.
+pub(crate) struct Growth {
+    /// Lo que queda; `None` si se hace una sola vez, que siempre cabe.
+    left: Option<usize>,
+}
+
+impl Growth {
+    pub fn repeating(times: usize) -> Self {
+        Self {
+            left: (times > 1).then_some(MAX_GROWTH),
+        }
+    }
+
+    pub fn add(&mut self, bytes: usize) -> Result<(), VimError> {
+        if let Some(left) = &mut self.left {
+            *left = left.checked_sub(bytes).ok_or(VimError::TextTooLong)?;
+        }
+        Ok(())
+    }
+}
+
 fn check(size: usize, times: usize, max: usize) -> Result<(), VimError> {
     if times > 1 && size.saturating_mul(times) > max {
         Err(VimError::TextTooLong)

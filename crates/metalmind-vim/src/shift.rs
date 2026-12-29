@@ -9,7 +9,7 @@ use metalmind_buffer::{Bias, Buffer, Edit, EditMap, PerSelection, Selection};
 use crate::VimError;
 use crate::columns::Columns;
 use crate::indent::{self, Indent, Shift, leading_blanks};
-use crate::limit::check_growth;
+use crate::limit::Growth;
 use crate::lines::{Want, clamp_normal};
 use crate::operator::{Operand, Outcome};
 use crate::span::{Extent, Region};
@@ -31,9 +31,7 @@ pub(crate) fn apply(
         return Ok(Outcome::Missed(steps.to_selections(|step| step.before)));
     }
     if shift == Shift::Right {
-        let lines = steps.iter().filter_map(|step| step.lines.clone());
-        let shifted: usize = lines.map(Iterator::count).sum();
-        check_growth(shifted * indent.level_len(columns), levels)?;
+        indent.check_levels(levels, columns)?;
     }
     let width = indent.levels_width(levels);
     let mut lines = BTreeMap::new();
@@ -46,15 +44,16 @@ pub(crate) fn apply(
             lines.entry(line).or_insert(moved);
         }
     }
-    let edits: Vec<Edit> = lines
-        .into_iter()
-        .filter_map(|(line, width)| {
-            let text = buffer.line_text(line);
-            let (len, new) = indent::shift(&text, shift, width, columns, indent)?;
+    let mut growth = Growth::repeating(levels);
+    let mut edits = Vec::new();
+    for (line, width) in lines {
+        let text = buffer.line_text(line);
+        if let Some((len, new)) = indent::shift(&text, shift, width, columns, indent) {
+            growth.add(new.len().saturating_sub(len))?;
             let start = buffer.line_start(line);
-            Some(Edit::replace(start..start + len, new))
-        })
-        .collect();
+            edits.push(Edit::replace(start..start + len, new));
+        }
+    }
     buffer.begin_transaction(steps.to_selections(|step| step.before))?;
     let map = buffer.apply(edits)?;
     let selections = steps.to_selections(|step| step.after(buffer, &map, columns));

@@ -36,6 +36,8 @@ pub(super) struct Playback {
     /// Teclas reproducidas desde la tecla que empezó la macro, también entre
     /// las pausas para un comando del host.
     played: usize,
+    /// Lo que creció el texto hasta la última de esas pausas.
+    grown: usize,
 }
 
 /// Las teclas de una macro, `times` veces, desde `next`.
@@ -199,7 +201,8 @@ impl Vim {
         if self.playback.is_empty() {
             return Ok(None);
         }
-        self.len_before = t.buffer.len().get();
+        // El host pudo cambiar el texto o el buffer: solo cuenta lo de la macro.
+        self.len_before = t.buffer.len().get().saturating_sub(self.playback.grown);
         t.buffer.begin_undo_group();
         let played = self.play(t);
         t.buffer.end_undo_group();
@@ -240,8 +243,10 @@ impl Vim {
             // fallar nunca; aquí no hay cómo interrumpirla.
             if self.playback.played >= MAX_STEPS || self.outgrew(t.buffer) {
                 self.playback.clear();
+                self.finish_incomplete(t)?;
             }
             if matches!(outcome, KeyOutcome::Dispatch(_) | KeyOutcome::SwitchFile(_)) {
+                self.playback.grown = t.buffer.len().get().saturating_sub(self.len_before);
                 return Ok(Some(outcome));
             }
             if !matches!(

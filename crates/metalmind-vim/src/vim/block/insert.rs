@@ -71,13 +71,12 @@ impl Vim {
         // Como vim, `u` vuelve a donde empezó a escribirse.
         t.buffer
             .begin_transaction(starts.to_selections(|start| Selection::cursor(start.at)))?;
+        let writers = Writers::new(t.buffer, starts.iter().map(|start| start.pending));
         let paddings = starts.iter().filter_map(|start| start.padding.clone());
         let map = t.buffer.apply(block::without_overlaps(paddings))?;
-        let starts = starts
-            .iter()
-            .map(|start| (map.map(start.at, Bias::After), start.pending.clone()));
+        let cursors = starts.to_selections(|s| Selection::cursor(map.map(s.at, Bias::After)));
         let change = Change::Block(BlockChange::Insert { append }, primary_size(blocks));
-        self.enter_block_insert(starts, Dot::new(change, count, None), t);
+        self.enter_block_insert(cursors, writers, Dot::new(change, count, None), t);
         Ok(())
     }
 
@@ -105,7 +104,7 @@ impl Vim {
         };
         let columns_before: Vec<usize> = plans.iter().map(|p| column_of(t.buffer, p.at)).collect();
         let (cursors, map) = block::apply(t.buffer, &plans)?;
-        let starts: Vec<_> = blocks
+        let (cursors, pending): (Vec<_>, Vec<_>) = blocks
             .iter()
             .zip(cursors.into_iter().zip(corners))
             .zip(plans.iter().zip(columns_before))
@@ -115,24 +114,25 @@ impl Vim {
                 let corner = corner.saturating_sub(column.saturating_sub(now));
                 let cursor = clamp_normal(t.buffer, cursor);
                 let start = Pending::change(t.buffer, *block, cursor, corner, columns);
-                (start.at, start.pending)
+                (Selection::cursor(start.at), start.pending)
             })
-            .collect();
-        self.enter_block_insert(starts, dot, t);
+            .unzip();
+        let writers = Writers::new(t.buffer, pending);
+        let cursors = Selections::new(cursors).unwrap_or_else(|| t.selections.clone());
+        self.enter_block_insert(cursors, writers, dot, t);
         Ok(())
     }
 
     /// Pasa a Insert con un cursor donde empieza cada bloque.
     fn enter_block_insert(
         &mut self,
-        starts: impl IntoIterator<Item = (ByteOffset, Pending)>,
+        cursors: Selections,
+        writers: Writers,
         dot: Dot,
         t: &mut Target<'_>,
     ) {
-        self.block_insert = Writers::new(starts).map(|(cursors, writers)| {
-            *t.selections = cursors;
-            writers
-        });
-        self.start_insert(dot);
+        *t.selections = cursors;
+        self.block_insert = Some(writers);
+        self.start_insert(dot, t.buffer.len().get());
     }
 }

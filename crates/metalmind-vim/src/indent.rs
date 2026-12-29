@@ -3,7 +3,9 @@
 
 use std::num::NonZeroUsize;
 
+use crate::VimError;
 use crate::columns::Columns;
+use crate::limit::Growth;
 
 /// Con qué corren la sangría `>` y `<`: las columnas de un nivel
 /// (`shiftwidth`) y si se escribe solo con espacios (`expandtab`).
@@ -29,21 +31,23 @@ impl Indent {
         levels.saturating_mul(self.shiftwidth.get())
     }
 
-    /// Los bytes que un nivel agrega a una línea, redondeados hacia arriba.
-    pub(crate) fn level_len(self, columns: Columns) -> usize {
-        if self.expandtab {
-            self.shiftwidth.get()
-        } else {
-            self.shiftwidth.get().div_ceil(columns.tabstop())
-        }
+    /// Si la sangría de `levels` niveles cabe en una sola línea.
+    pub(crate) fn check_levels(self, levels: usize, columns: Columns) -> Result<(), VimError> {
+        let (tabs, spaces) = self.tabs_and_spaces(0, self.levels_width(levels), columns);
+        Growth::repeating(levels).add(tabs + spaces)
     }
 
     /// Lo que llena de la columna `from` a la `to`: con `noexpandtab`, tabs
     /// mientras quepan y luego espacios (`tabstop_fromto` de nvim).
     pub(crate) fn whitespace(self, from: usize, to: usize, columns: Columns) -> String {
+        let (tabs, spaces) = self.tabs_and_spaces(from, to, columns);
+        format!("{}{}", "\t".repeat(tabs), " ".repeat(spaces))
+    }
+
+    fn tabs_and_spaces(self, from: usize, to: usize, columns: Columns) -> (usize, usize) {
         let mut spaces = to.saturating_sub(from);
         if self.expandtab {
-            return " ".repeat(spaces);
+            return (0, spaces);
         }
         let tabstop = columns.tabstop();
         let mut tabs = 0;
@@ -53,7 +57,7 @@ impl Indent {
             tabs = 1 + spaces / tabstop;
             spaces %= tabstop;
         }
-        format!("{}{}", "\t".repeat(tabs), " ".repeat(spaces))
+        (tabs, spaces)
     }
 }
 
