@@ -4,12 +4,13 @@
 use std::ops::Range;
 
 use gpui_kit::{Bounds, Pixels, SharedString, point, px, size};
-use metalmind_syntax::{Advances, MathPlace, MathSpot, wide_graphemes};
+use metalmind_syntax::{
+    Advances, DisplayLine, MathPlace, MathSpot, Replacement, Show, wide_graphemes,
+};
 
 use super::shaped_slicer::ShapedSlicer;
 use super::{Line, MathFrame, Measured, RowBox};
 use crate::editor::layout::{FormulaError, LaidLine, LaidRow, Piece};
-use crate::editor::replaced::Part;
 use crate::math::{FormulaBox, Geometry, ImageKey, MathError, half};
 
 /// Arma una línea de arriba abajo y cada fila de izquierda a derecha.
@@ -24,12 +25,12 @@ pub(super) struct Builder<'l, 'm> {
 }
 
 impl Builder<'_, '_> {
-    /// La fila `row` con lo de `split` que cae en ella: el texto recortado
+    /// La fila `row` con lo de `display` que cae en ella: el texto recortado
     /// a sus bytes y las fórmulas que empiezan ahí.
     pub(super) fn row(
         &mut self,
         row: &RowBox,
-        split: &[Part],
+        display: &DisplayLine,
         measured: &[Measured<'_>],
         slicer: &mut ShapedSlicer<'_>,
         advances: Option<&Advances>,
@@ -42,10 +43,12 @@ impl Builder<'_, '_> {
         };
         let mut x = px(0.);
         let (start, end) = (row.source.start, row.source.end);
-        for part in split {
-            match part {
-                Part::Text(range) => {
-                    let range = range.start.max(start)..range.end.min(end);
+        for segment in display.segments() {
+            let source = &segment.source;
+            match segment.show {
+                Show::Hidden => {}
+                Show::Text => {
+                    let range = source.start.max(start)..source.end.min(end);
                     if !range.is_empty() || (range.start == start && start == end) {
                         let cut = Cut {
                             text: self.line.text,
@@ -54,15 +57,12 @@ impl Builder<'_, '_> {
                         x = cut.text(&mut laid, range, x, slicer);
                     }
                 }
-                Part::Formula {
-                    spot: index,
-                    source,
-                } => {
+                Show::Replaced(Replacement::Formula(index)) => {
                     if let Some((spot, Ok(formula))) = measured
-                        .get(*index)
+                        .get(index)
                         .filter(|_| row.source.contains(&source.start))
                     {
-                        x = self.formula(&mut laid, *index, spot, *formula, source.clone(), x);
+                        x = self.formula(&mut laid, index, spot, *formula, source.clone(), x);
                     } else if let Some(piece) = self.continued(source, start) {
                         x = piece.x + piece.width;
                         laid.pieces.push(piece);

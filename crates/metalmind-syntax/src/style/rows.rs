@@ -126,7 +126,7 @@ impl Rows {
 
 /// Si `spot` ocupa varias de las `rows` filas de su línea: la que es la
 /// línea entera, si hay más de una; las demás, si su fuente quedó partida.
-fn splits(spot: &MathSpot, rows: usize, row_of: impl Fn(usize) -> usize) -> bool {
+pub(super) fn splits(spot: &MathSpot, rows: usize, row_of: impl Fn(usize) -> usize) -> bool {
     if spot.fills_line() {
         return rows > 1;
     }

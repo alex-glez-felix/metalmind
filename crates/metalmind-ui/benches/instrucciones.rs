@@ -301,6 +301,10 @@ fn formulas_note(count: usize) -> Prepared {
     Prepared::note(&metalmind_perf::math_note(count))
 }
 
+fn markup_note(lines: usize) -> Prepared {
+    Prepared::note(&metalmind_perf::markup_note(lines))
+}
+
 /// Una nota chica dentro del vault de `write_vault`: el árbol del panel y el
 /// finder tienen todas sus notas.
 fn in_vault(notes: usize) -> Prepared {
@@ -318,6 +322,7 @@ fn in_vault(notes: usize) -> Prepared {
 #[library_benchmark]
 #[bench::nota_de_50k_lineas(args = (50_000), setup = long_note)]
 #[bench::nota_con_200_formulas(args = (200), setup = formulas_note)]
+#[bench::nota_densa_en_marcado(args = (5_000), setup = markup_note)]
 #[bench::vault_de_5k_notas(args = (NOTES), setup = in_vault)]
 fn editor_primer_frame(prepared: Prepared) -> TempDir {
     keep(prepared.first_frame())
@@ -341,6 +346,11 @@ fn normal_in_the_middle(lines: usize) -> Headless {
     after(long_note(lines), MIDDLE)
 }
 
+/// A la mitad de una nota de 5 k líneas, cada una llena de marcado.
+fn markup_in_the_middle(lines: usize) -> Headless {
+    after(markup_note(lines), &["2", "5", "0", "0", "shift-g"])
+}
+
 fn formulas_open(count: usize) -> Headless {
     after(formulas_note(count), &[])
 }
@@ -355,6 +365,7 @@ fn editor_tecla_en_insert(headless: Headless) -> TempDir {
 
 #[library_benchmark]
 #[bench::j_50k(args = (50_000), setup = normal_in_the_middle)]
+#[bench::j_nota_densa_en_marcado(args = (5_000), setup = markup_in_the_middle)]
 fn editor_tecla_en_normal(headless: Headless) -> TempDir {
     frame(headless, "j")
 }
@@ -364,6 +375,7 @@ fn editor_tecla_en_normal(headless: Headless) -> TempDir {
 #[library_benchmark]
 #[bench::nota_de_50k_lineas(args = (50_000), setup = normal_in_the_middle)]
 #[bench::cache_fria_200_formulas(args = (200), setup = formulas_open)]
+#[bench::nota_densa_en_marcado(args = (5_000), setup = markup_in_the_middle)]
 fn editor_ctrl_d(headless: Headless) -> TempDir {
     frame(headless, "ctrl-d")
 }

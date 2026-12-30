@@ -5,6 +5,10 @@
 //! Es un scanner a mano, sin árbol de markdown: solo sabe lo necesario para
 //! no ver links ni tags dentro de código, comentarios o fórmulas. El mismo scanner sirve
 //! al editor y al índice, para que nunca discrepen sobre qué es un link.
+//!
+//! De ahí sale también cómo se ve cada línea en el editor: sus colores, en
+//! qué filas se parte, cuánto mide y qué se ve de ella ([`DisplayLine`]). Los
+//! anchos y altos los da quien pinta; aquí no hay letras ni GUI.
 
 mod anchor;
 mod code;
@@ -32,9 +36,10 @@ pub use resolve::{
     Resolution, TargetKey, path_keys, path_parent_key, resolve, resolve_from, target_key,
 };
 pub use style::{
-    Advances, Conceal, Decorations, FencePart, FormulaRows, LineKind, LineRows, LineStyle, Lines,
-    LinkSpot, MathPlace, MathSpot, Role, Rows, Screen, ScreenLine, ScreenLines, Span, Style,
-    Styles, TextLines, Token, TypedWikilink, is_thematic_break, quote_prefix_len, wide_graphemes,
+    Advances, Conceal, Decorations, DisplayLine, FencePart, FormulaRows, LineKind, LineRows,
+    LineStyle, Lines, LinkSpot, MathPlace, MathSpot, Replacement, Role, Rows, Screen, ScreenLine,
+    ScreenLines, Segment, Show, Span, Style, Styles, TextLines, Token, TypedWikilink,
+    is_thematic_break, quote_prefix_len, wide_graphemes,
 };
 pub use table::{Align, CellPos, CellSpot, Formatted, Step, Table};
 pub use tag::{MAX_TAG_NAME_BYTES, Tag, is_valid_tag_name};

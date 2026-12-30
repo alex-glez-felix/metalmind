@@ -3,12 +3,12 @@
 //! `docs/performance.md`. Correr con `cargo bench -p metalmind-syntax --bench style`.
 
 use divan::Bencher;
-use metalmind_syntax::{Lines, Styles};
+use metalmind_syntax::{Advances, DisplayLine, Lines, ScreenLine, Styles};
 
 #[path = "../tests/support/styled.rs"]
 mod styled;
 
-use styled::{NoteLines, StyledNote};
+use styled::{NoteLines, StyledNote, WINDOW};
 
 fn main() {
     divan::main();
@@ -60,6 +60,37 @@ fn tecla_en_un_parrafo_de_5k(bencher: Bencher) {
     bencher
         .with_inputs(|| note.clone())
         .bench_local_refs(StyledNote::type_in_the_middle);
+}
+
+/// Lo que mide una fila en columnas.
+const COLUMNS: f32 = 80.0;
+
+/// Decidir qué se ve de cada línea de una ventana densa en marcado: lo que
+/// suma el live preview en cada frame.
+#[divan::bench]
+fn componer_una_ventana_densa(bencher: Bencher) {
+    let note = StyledNote::new(&metalmind_perf::markup_note(WINDOW));
+    let screens: Vec<ScreenLine> = (0..WINDOW)
+        .map(|index| {
+            let text = note.lines.line(index);
+            let advances = Advances::monospace(&text, 1.0);
+            ScreenLine::new(&text, advances, note.styles.line(index), Some(COLUMNS))
+        })
+        .collect();
+    bencher.bench(|| {
+        let composed = screens.iter().enumerate().filter_map(|(index, screen)| {
+            let style = note.styles.line(index)?;
+            let len = screen.len();
+            Some(DisplayLine::composed(
+                len,
+                style,
+                Some(screen),
+                COLUMNS,
+                |_| None,
+            ))
+        });
+        composed.collect::<Vec<_>>()
+    });
 }
 
 fn long_paragraph(lines: usize) -> String {

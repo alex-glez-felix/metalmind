@@ -5,7 +5,9 @@
 use std::ops::Range;
 
 use gpui_kit::{Bounds, Font, PaintQuad, Pixels, SharedString, Window, fill, point, px, size};
-use metalmind_syntax::{LineKind, LineRows, LineStyle, MathSpot, ScreenLine, wide_graphemes};
+use metalmind_syntax::{
+    DisplayLine, LineKind, LineRows, LineStyle, MathSpot, ScreenLine, wide_graphemes,
+};
 use metalmind_vim::LineHeights as _;
 
 mod builder;
@@ -18,7 +20,6 @@ use self::shaped_slicer::ShapedSlicer;
 use super::layout::{LaidLine, PlacedFormula, Viewport};
 use super::links::Links;
 use super::markdown::runs;
-use super::replaced::{Part, parts};
 use super::rows::place;
 use super::screen::{advances, cell_width};
 use super::text::{Faces, text_runs};
@@ -109,6 +110,7 @@ pub fn shape_visible_lines(
             text: &text,
             style: styles.and_then(|styles| styles.line(placed.line)),
             show_source: math.source.contains(placed.line),
+            screen: shown.as_deref(),
             origin: point(
                 viewport.bounds.left() - viewport.left,
                 viewport.bounds.top() + px(placed.top),
@@ -166,6 +168,8 @@ struct Line<'a> {
     text: &'a str,
     style: Option<&'a LineStyle>,
     show_source: bool,
+    /// Cómo la partió el motor.
+    screen: Option<&'a ScreenLine>,
     origin: gpui_kit::Point<Pixels>,
     height: Pixels,
     rows: Vec<RowBox>,
@@ -213,17 +217,7 @@ impl Line<'_> {
             &failed,
         );
         let runs = text_runs(&runs, kind, &faces, weight);
-        let split = if self.show_source {
-            vec![Part::Text(0..self.text.len())]
-        } else {
-            parts(self.text.len(), spots, |index| {
-                measured.get(index).is_some_and(|(spot, formula)| {
-                    formula
-                        .as_ref()
-                        .is_ok_and(|formula| self.shows_image(index, spot, *formula))
-                })
-            })
-        };
+        let display = self.display(&measured);
         let mut builder = Builder {
             line: self,
             math,
@@ -256,7 +250,7 @@ impl Line<'_> {
         });
         let mut slicer = ShapedSlicer::new(&shaped);
         for row in &self.rows {
-            builder.row(row, &split, &measured, &mut slicer, advances.as_ref());
+            builder.row(row, &display, &measured, &mut slicer, advances.as_ref());
         }
         for (spot, formula) in &measured {
             match formula {
@@ -281,11 +275,23 @@ impl Line<'_> {
             .collect()
     }
 
-    /// Si la fórmula `index`, `spot`, se pinta como imagen. Partida en
-    /// filas, solo si es lo único de la línea y cabe a lo ancho: entre texto
-    /// quedarían huecos.
-    fn shows_image(&self, index: usize, spot: &MathSpot, formula: FormulaBox) -> bool {
-        !self.measured.splits(index) || (spot.fills_line() && px(formula.width) <= self.width)
+    /// Qué se ve de la línea; sin estilo calculado, su fuente.
+    fn display(&self, measured: &[Measured<'_>]) -> DisplayLine {
+        let len = self.text.len();
+        let Some(style) = self.style.filter(|_| !self.show_source) else {
+            return DisplayLine::source(len);
+        };
+        let formula_width = |index: usize| {
+            let (_, formula) = measured.get(index)?;
+            formula.as_ref().ok().map(|formula| formula.width)
+        };
+        DisplayLine::composed(
+            len,
+            style,
+            self.screen,
+            f32::from(self.width),
+            formula_width,
+        )
     }
 
     /// Lo que miden las filas, sin lo que suma debajo un bloque.

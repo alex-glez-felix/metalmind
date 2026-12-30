@@ -9,6 +9,7 @@
 
 mod block;
 mod cache;
+mod display;
 mod emphasis;
 mod fence;
 mod flatten;
@@ -31,6 +32,7 @@ use crate::{TagPlace, TagSpot};
 
 pub(crate) use block::{BlockKind, block_line};
 pub use cache::Styles;
+pub use display::{DisplayLine, Replacement, Segment, Show};
 pub use rows::{FormulaRows, LineRows, Rows};
 pub use screen::{Advances, Screen, ScreenLine, ScreenLines, wide_graphemes};
 pub use typed_link::TypedWikilink;
@@ -230,8 +232,15 @@ pub enum Token {
 /// Lo que el live preview (paso 2) hace con un tramo de sintaxis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Conceal {
-    /// Se oculta: `**`, `[[`, `#` de un heading, la URL de un link.
+    /// Se oculta: `**`, `#` de un heading, los backticks del código inline.
     Hide,
+    /// Lo que no es el texto de un link: `[[`, `destino|`, `](url)`. Lleva el
+    /// número del link entre los de su línea, para ocultarlo entero o nada;
+    /// cuenta también los que salen del vault, que no están en
+    /// [`LineStyle::links`].
+    Link(usize),
+    /// Los delimitadores de un embed, `![[…]]` o `![…](…)`.
+    Embed,
     /// El `-`, `*` o `+` de un ítem se ve como viñeta.
     Bullet,
     /// `[ ]` o `[x]` se ve como casilla.

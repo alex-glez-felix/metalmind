@@ -13,7 +13,7 @@ use metalmind_perf::{
     assert_flat, assert_linear, backtick_runs, dollar_runs, hash_runs, huge_line, math_note, note,
     unclosed_link_titles, unclosed_wikilinks,
 };
-use metalmind_syntax::{Lines, Styles, scan};
+use metalmind_syntax::{Advances, DisplayLine, Lines, ScreenLine, Styles, scan};
 use styled::{NoteLines, StyledNote};
 
 #[test]
@@ -142,6 +142,26 @@ fn emphasis_runs(count: usize) -> String {
     (0..count)
         .map(|i| if i % 2 == 0 { "*a " } else { "_b_ **c " })
         .collect()
+}
+
+/// Una línea con `count` negritas, links y fórmulas, partida en filas.
+#[test]
+#[cfg_attr(not(valgrind_available), ignore = "valgrind no está en el PATH")]
+fn composing_a_line_is_linear() {
+    assert_linear(
+        5_000,
+        |count| {
+            let text = "**a** [[b|c]] $x$ ".repeat(count);
+            let screen = ScreenLine::new(&text, Advances::monospace(&text, 1.0), None, Some(80.0));
+            (StyledNote::new(&text), screen)
+        },
+        |(note, screen)| {
+            let style = note.styles.line(0).unwrap();
+            let display =
+                DisplayLine::composed(screen.len(), style, Some(&screen), 80.0, |_| Some(10.0));
+            (display, note, screen)
+        },
+    );
 }
 
 #[test]

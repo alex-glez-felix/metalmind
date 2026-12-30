@@ -13,9 +13,9 @@ Heading(5) | [##### ]Markup~ [Heading 5]Heading
 Heading(6) | [###### ]Markup~ [Heading 6]Heading
 Text |
 Text | [**]Markup~ [negrita]Text+strong [**]Markup~ [*]Markup~ [cursiva]Text+em [*]Markup~ [`]Markup~ [código]Code+code [`]Markup~ [~~]Markup~ [tachado]Text+strike [~~]Markup~ [==]Markup~ [resaltado]Text+mark [==]Markup~
-Text | [[[]Markup~ [Nota existente]Wikilink []]]Markup~ [[[nota existente|]Markup~ [alias]Wikilink []]]Markup~ ->"Nota existente" ->"nota existente"
-Text | [[[]Markup~ [Nota que no existe]Wikilink []]]Markup~ [[]Markup~ [link markdown]Link [](otra.md)]Markup~ [[]Markup~ [externo]Url [](https://example.com)]Markup~ ->"Nota que no existe" ->"otra.md"
-Text | [#proyecto]Tag [#idea]Tag [![[]Markup~ [diagrama.png]Embed []]]Markup~ [\]Markup~ [\]Markup~ ->"diagrama.png"
+Text | [[[]Markup~Link(0) [Nota existente]Wikilink []]]Markup~Link(0) [[[nota existente|]Markup~Link(1) [alias]Wikilink []]]Markup~Link(1) ->"Nota existente" ->"nota existente"
+Text | [[[]Markup~Link(0) [Nota que no existe]Wikilink []]]Markup~Link(0) [[]Markup~Link(1) [link markdown]Link [](otra.md)]Markup~Link(1) [[]Markup~Link(2) [externo]Url [](https://example.com)]Markup~Link(2) ->"Nota que no existe" ->"otra.md"
+Text | [#proyecto]Tag [#idea]Tag [![[]Markup~Embed [diagrama.png]Embed []]]Markup~Embed [\]Markup~ [\]Markup~ ->"diagrama.png"
 Text |
 Fence(Open) | [```]Markup~ [rust]FenceInfo
 Fence(Body) | [fn]Token(Keyword) [ main() {]Code
